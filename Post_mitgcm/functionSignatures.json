@@ -1,0 +1,19 @@
+{
+    "_schemaVersion": "1.0.0",
+    "Postprocess_MITgcm":{
+        "inputs":[
+            {"name":"conf_file", "kind":"required","type":["file=*.conf"],"purpose":"Configure filename"},
+            {"name":"interval","kind":"required","type":["choices={'daily','hourly'}"],"purpose":"Interval"},
+            {"name":"yyyymmdd","kind":"required","type":["scalar"],"purpose":"Start_date(yyyyMMdd)"},
+            {"name":"day_length","kind":"required","type":["scalar"],"purpose":"Length of post"}],
+        "outputs":[]},
+    "write_msh":{
+        "inputs":[],
+        "outputs":[]},
+    "read_msh":{
+        "inputs":[],
+        "outputs":[]},
+    "erosion_coast_cal_id":{
+        "inputs":[],
+        "outputs":[]}
+}
