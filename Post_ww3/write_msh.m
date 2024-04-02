@@ -1,4 +1,4 @@
-function write_msh(fout, x, y, nv, h, ns)
+function write_msh(fout, x, y, nv, h, ns, varargin)
     %       Write the msh file
     % =================================================================================================================
     % Parameter:
@@ -7,13 +7,38 @@ function write_msh(fout, x, y, nv, h, ns)
     %       y: y coordinate of the grid point                    || required: True  || type: double ||  format: matrix
     %       nv: triangle connectivity of the grid point          || required: True  || type: double ||  format: matrix
     %       h: depth of the grid point                           || required: False || type: double ||  format: matrix
-    %       ns: open boundary of the grid point                  || required: False || type: double ||  format: matrix
+    %       ns: open boundary of the grid point                  || required: False || type: cell   ||  format: matrix
+    % =================================================================================================================
+    % Returns:
+    %       None
+    % =================================================================================================================
+    % Update:
+    %       2023-**-**:     Created, by Christmas;
+    %       2024-04-03:     Added whether write obc txt,    by Christmas;
     % =================================================================================================================
     % Example:
-    %       write_msh('test.msh', x, y, nv, h, ns)
-    %       write_msh('test.msh', x, y, nv, h)
-    %       write_msh('test.msh', x, y, nv)
+    %       write_msh('test.msh', x, y, nv, h, ns);
+    %       write_msh('test.msh', x, y, nv, h);
+    %       write_msh('test.msh', x, y, nv, 'obcFile', './obc.txt');
+    %       write_msh('test.msh', x, y, nv, 'obcFile', './obc.txt', 'obcPre', 'bbw');
+    %       write_msh('test.msh', x, y, nv);
+    %       write_msh('test.msh', x, y, nv);
     % =================================================================================================================
+    
+    arguments(Input)
+        fout {mustBeTextScalar}
+        x (:,1) {mustBeNumeric}
+        y (:,1) {mustBeNumeric}
+        nv (:,3) {mustBeNumeric}
+        h (:,1)  = zeros(length(x),1);
+        ns (:,1) {cell} = cell(0);
+    end
+    arguments(Input,Repeating)
+        varargin
+    end
+
+    varargin = read_varargin(varargin, {'obcFile'}, {''});
+    read_varargin(varargin, {'obcPre'}, {'ww3'});
 
     node=length(x);
     nele=size(nv,1);
@@ -28,6 +53,8 @@ function write_msh(fout, x, y, nv, h, ns)
     
     if ~exist('ns', 'var')
         ns = [];
+    else
+        ns = ns{1};
     end
     
     lon = x;
@@ -63,5 +90,17 @@ function write_msh(fout, x, y, nv, h, ns)
     end
     fprintf(fid,'$EndElements');
     fclose(fid);
+
+    if ~isempty(obcFile)
+        fid = fopen(obcFile,'w');
+        if fid == -1
+            error(['Openfile Error: ',fin])
+        end
+        for i = 1:length(ns)
+            fprintf(fid, "    %12.8f    %11.8f  '%s_%s'\n", x_obc(ns(i)), y_obc(ns(i)), obcPre, num2str(i,'%03d'));
+            %     109.80620000    20.51080000  'bbw_059'
+        end
+        fclose(fid);
+    end
 
 end
