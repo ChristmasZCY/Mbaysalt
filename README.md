@@ -11,6 +11,8 @@
 
 ## Mbaysalt means Matlab-baysalt-toolbox
 
+   **[English](README.md)  |  [中文](README_zh.md)**
+
 ## Installation
 
 1. Shell/Powershell/Command Prompt.
@@ -18,7 +20,7 @@
    If you intend to use it without pushing code then to simply download the code from the command line run
 
    ```shell
-   span
+   git clone https://github.com/ChristmasZCY/Mbaysalt.git
    ```
 
    If you want only the latest version and not the full repository run
@@ -39,9 +41,9 @@
    vim Mbaysalt/Configurefiles/INSTALL.json
    ```
 
-   - If you want to install submodule, change value of INSTALL in `INSTALL.json`  to `true`
+   - If you want to install submodule, change value of `INSTALL` in `INSTALL.json`  to `true`
      Such as if you want to install submodule `matFigure`, you can change `packages:gitclone:matFigure:INSTALL` to `true`.
-   - If git is not in your system path, you can set your git-path in `INSTALL.json` at `git:path`.
+   - If `git` is not in your system path, you can set your git-path in `INSTALL.json` at `git:path`.
    - If you want to clone at github mirror, you can set your mirror in `INSTALL.json` at `git:mirror`.
      It will replace `https://www.github.com` in `INSTALL.json` at `packages:gitclone:*:URL` to your mirror.
 3. Matlab
@@ -66,7 +68,7 @@
 
 ## Contains
 
-<details> <summary> 点击展开查看更多</summary>
+<details> <summary> Click to expand to see more</summary>
 
 - [Mbaysalt](https://github.com/ChristmasZCY/Mbaysalt)
 - [matFigure](https://github.com/SiqiLiOcean/matFigure)
