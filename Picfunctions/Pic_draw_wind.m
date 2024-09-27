@@ -9,11 +9,16 @@ function Pic_draw_wind(date, day_length, region, varargin)
     %       varargin:
     %           conf_file: path of configure file || required: False|| type: string || format: "Pic_draw.conf"
     % =================================================================================================================
+    % Returns:
+    %       None
+    % =================================================================================================================
+    % Updates:
+    %       2023-**-**:     Created,        by Christmas;
+    % =================================================================================================================
     % Example:
-    %       Pic_draw_wind(str2double(char(datetime("now","Format","yyyyMMdd"))),7,"scs_project")
-    %       Pic_draw_wind(20230305,1,'ecs','conf_file','Pic_draw.conf')
     %       Pic_draw_wind(20230305,1,"scs_project")
-    %
+    %       Pic_draw_wind(20230305,1,'ecs','conf_file','Pic_draw.conf')
+    %       Pic_draw_wind(str2double(char(datetime("now","Format","yyyyMMdd"))),7,"scs_project")
     % =================================================================================================================
 
     warning('off');
