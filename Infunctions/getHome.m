@@ -14,12 +14,10 @@ function HOME = getHome()
     %       HOME = getHome();
     % =================================================================================================================
 
-    str = computer("arch");
-
-    switch str
-    case {'win64'}
+    switch checkOS
+    case {'WIN'}
         HOME = getenv('UserProfile');
-    case {'glnxa64', 'maci64', 'maca64'}
+    case {'MAC', 'LNX'}
         HOME = getenv('HOME');
     otherwise
         error('Unidentification system !!!')
