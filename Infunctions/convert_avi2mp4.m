@@ -2,7 +2,7 @@ function convert_avi2mp4(fin, fout, varargin)
     %       Convert avi to mp4
     % =================================================================================================================
     % Parameter:
-    %       fins:   file input          || required: True  || type: char      || example: './x.avi'
+    %       fin:   file input           || required: True  || type: char      || example: './x.avi'
     %       fout:   file output         || required: True  || type: char      || example: './x.mp4'
     %       varargin:   (options)
     %           FrameRate: FrameRate    || required: False || type: namevalue || example: 'FrameRate',1
