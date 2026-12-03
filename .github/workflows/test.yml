@@ -1,5 +1,5 @@
 # Mbaysalt 回归测试：推送和 PR 时在 GitHub Actions 上运行 Tests/run_all_tests.m。
-# 测试依赖由 ST_Mbaysalt 按 Configurefiles/INSTALL.json 安装，不单独拉取子模块。
+# CI 先按 Tests/fixtures/install-test-dependencies.json 安装依赖，再离线运行测试。
 name: test
 
 # 只改文档、许可证和参考资料时不运行；.m 文件只改注释仍会运行。
@@ -36,4 +36,4 @@ jobs:
 
       - uses: matlab-actions/run-command@v3
         with:
-          command: addpath('Tests'); run_all_tests
+          command: ST_Mbaysalt('add', 'Tests/fixtures/install-test-dependencies.json', 'init'); addpath('Tests'); run_all_tests

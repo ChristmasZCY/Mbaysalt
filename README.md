@@ -23,7 +23,7 @@ ST_Mbaysalt('rm')                                    % remove from path
 
 ## Build a Python package or shared library
 
-`Scripts/build_python_package.m` supports these `Target` values: `ctf` (default, Python package with CTF), `so` (shared library that depends on MATLAB Runtime) and `coder` (standalone native library; `CoderArgs` must fix the interface). Output goes to `build/{python,shared,coder}` together with `api.json`.
+`Scripts/build_python_package.m` supports these `Target` values: `ctf` (default, Python package with CTF), `so` (shared library that depends on MATLAB Runtime) and `coder` (standalone native library; `CoderArgs` must fix the interface). Output goes to `build/{python,shared,coder}` together with `api.json`. Run `./build.sh calc_sound_speed.m` for the default Python target, or pass `ManifestFile` to the MATLAB function to use another installation manifest.
 
 ```matlab
 build_python_package({'calc_weather_front.m','calc_thermocline.m','calc_sound_speed.m'}, 'Target', 'ctf');
@@ -37,7 +37,7 @@ On the target machine, install a MATLAB Runtime that matches the build's version
 addpath('Tests'); run_all_tests
 ```
 
-Runs on a clean MATLAB path: `ST_Mbaysalt` installs only the test dependencies listed in `Configurefiles/INSTALL.json`, then all `Tests/test_*.m` run and the original path is restored. GitHub Actions runs it on every push (`.github/workflows/test.yml`).
+The suite loads already installed dependencies from `Tests/fixtures/install-test-dependencies.json` and restores the original MATLAB path afterward. GitHub Actions installs the dependencies before running the suite offline.
 
 ## Layout
 

@@ -6,6 +6,7 @@
             {"name": "Target", "kind": "namevalue", "type": ["char", "string", "choices={'ctf','so','coder'}"], "purpose": "Build target"},
             {"name": "PackageName", "kind": "namevalue", "type": ["char", "string"], "purpose": "Package or library base name"},
             {"name": "OutputDir", "kind": "namevalue", "type": ["char", "string"], "purpose": "Build output directory"},
+            {"name": "ManifestFile", "kind": "namevalue", "type": ["char", "string"], "purpose": "Installation manifest to validate and use for build paths"},
             {"name": "CoderArgs", "kind": "namevalue", "type": ["cell"], "purpose": "Per-entry MATLAB Coder argument types"}],
         "outputs": [
             {"name": "result", "purpose": "MATLAB Compiler SDK or MATLAB Coder build result"},

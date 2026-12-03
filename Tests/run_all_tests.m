@@ -1,8 +1,22 @@
 function run_all_tests()
-    % RUN_ALL_TESTS 在干净的 MATLAB 路径下用 ST_Mbaysalt 安装测试依赖，再依次运行 Tests/test_*.m。
-    % 本机与 GitHub Actions 共用；结束后恢复调用前的路径。
-    % Inputs: none. Outputs: none.
-    % Throws: run_all_tests:Failed，列出失败的测试名（含 ST_Mbaysalt 安装检查）。
+    %       Load local test dependencies, run the regressions and restore the MATLAB path.
+    % =================================================================================================================
+    % Parameters:
+    %       None.
+    % =================================================================================================================
+    % Returns:
+    %       None.
+    % =================================================================================================================
+    % Throws:
+    %       run_all_tests:Failed lists failed cases.
+    % =================================================================================================================
+    % Updates:
+    %       2026-12-03: Use an independent manifest to load already installed dependencies.
+    % =================================================================================================================
+    % Examples:
+    %       addpath('Tests'); run_all_tests
+    % =================================================================================================================
+
     testDir = fileparts(mfilename('fullpath'));
     originalPath = path;
     pathCleanup = onCleanup(@() path(originalPath)); %#ok<NASGU>
@@ -12,6 +26,8 @@ function run_all_tests()
     failed = strings(0);
     failed = run_case(failed, 'ST_Mbaysalt', @() install_test_dependencies(testDir));
     files = dir(fullfile(testDir, 'test_*.m'));
+    % 配置诊断用例由 test_security_maintenance 统一运行。
+    files = files(~ismember({files.name}, {'test_install_manifest.m', 'test_read_conf.m'}));
     for k = 1:numel(files)
         name = erase(files(k).name, '.m');
         failed = run_case(failed, name, str2func(name));
@@ -33,40 +49,13 @@ function failed = run_case(failed, name, fun)
 end
 
 function install_test_dependencies(testDir)
-    % INSTALL_TEST_DEPENDENCIES 由 Configurefiles/INSTALL.json 派生只含测试依赖的清单，交给 ST_Mbaysalt 安装并加入路径。
-    % 清单写在 Tests/INSTALL_test.json（已忽略）：ST_Mbaysalt 以清单所在目录的上一级作为仓库根目录。
-    % Inputs: testDir Tests 目录绝对路径。Outputs: none.
-    % Throws: 依赖安装后仍找不到对应函数时报错。
+    % 从独立夹具读取已安装依赖的路径，不执行安装或初始化。
+    % testDir 为 Tests 目录绝对路径。依赖不可用时抛出 MissingDependency。
     repoRoot = fileparts(testDir);
-    config = jsondecode(fileread(fullfile(repoRoot, 'Configurefiles', 'INSTALL.json')));
-    config.packages.gitclone = only_packages(config.packages.gitclone, {'matFVCOM', 'funcsign', 'TMDToolbox_v2_5', 'TMDToolbox_v3_0'});
-    config.packages.download = only_packages(config.packages.download, {'seawater', 't_tide'});
-    improveNames = fieldnames(config.improve);
-    for k = 1:numel(improveNames)
-        config.improve.(improveNames{k}) = any(strcmp(improveNames{k}, {'matFVCOM', 'tmd_v2_5_parpool'}));
-    end
-    if ~isempty(getenv('GITHUB_ACTIONS'))
-        config.git.mirror = ''; % GitHub 上直连，不用国内镜像
-    end
-    testConfig = fullfile(testDir, 'INSTALL_test.json');
-    fid = fopen(testConfig, 'w');
-    fprintf(fid, '%s', jsonencode(config, 'PrettyPrint', true));
-    fclose(fid);
-
+    testConfig = fullfile(testDir, 'fixtures', 'install-test-dependencies.json');
     addpath(repoRoot);
-    ST_Mbaysalt('add', testConfig, 'init');
+    ST_Mbaysalt('noclone', testConfig);
     for name = {'f_load_grid', 'hs_signfunc', 'TMD', 'tmd_harp', 'sw_dens', 't_tide'}
-        assert(exist(name{1}, 'file') == 2, 'run_all_tests:MissingDependency', 'ST_Mbaysalt 安装后找不到 %s', name{1});
-    end
-end
-
-function packages = only_packages(packages, keepNames)
-    % ONLY_PACKAGES 只安装并加入 keepNames 中的包，其余包的 INSTALL、SETPATH 置为 false。
-    % Inputs: packages INSTALL.json 中 gitclone 或 download 节点，keepNames 保留的包名。Outputs: packages。
-    names = fieldnames(packages);
-    for k = 1:numel(names)
-        isKept = any(strcmp(names{k}, keepNames));
-        packages.(names{k}).INSTALL = isKept;
-        packages.(names{k}).SETPATH = isKept;
+        assert(exist(name{1}, 'file') == 2, 'run_all_tests:MissingDependency', '找不到本地测试依赖 %s', name{1});
     end
 end

@@ -10,6 +10,7 @@ function [result, products] = build_python_package(functionFiles, varargin)
     %                               'coder': Standalone native library using MATLAB Coder
     %           PackageName:        Package or library name         || required: False || default: 'mbaysalt'
     %           OutputDir:          Build output directory          || required: False || default: target-specific
+    %           ManifestFile:       Installation manifest path     || default: Configurefiles/INSTALL.json
     %           CoderArgs:          Per-entry Coder argument types  || required for Target='coder' || type: cell
     % =================================================================================================================
     % Returns:
@@ -45,11 +46,11 @@ function [result, products] = build_python_package(functionFiles, varargin)
     pathCleanup = onCleanup(@() path(oldPath)); %#ok<NASGU>
     restoredefaultpath;
     remove_user_paths;
-    add_build_paths(repoRoot);
+    addpath(fullfile(repoRoot, 'Infunctions'));
 
     varargin = parse_varargin(varargin, ...
-        {'Target', 'PackageName', 'OutputDir', 'CoderArgs'}, ...
-        {'ctf', 'mbaysalt', '', {}});
+        {'Target', 'PackageName', 'OutputDir', 'CoderArgs', 'ManifestFile'}, ...
+        {'ctf', 'mbaysalt', '', {}, fullfile(repoRoot, 'Configurefiles', 'INSTALL.json')});
 
     if ~isempty(varargin)
         error('build_python_package:InvalidOption', 'Unknown or incomplete name-value option.');
@@ -61,6 +62,8 @@ function [result, products] = build_python_package(functionFiles, varargin)
         error('build_python_package:InvalidTarget', ...
             'Target must be ''ctf'', ''so'', or ''coder''.');
     end
+
+    add_build_paths(repoRoot, load_install_manifest(ManifestFile));
 
     if strlength(string(OutputDir)) == 0
         outputNames = struct('ctf', 'python', 'so', 'shared', 'coder', 'coder');
@@ -247,9 +250,8 @@ function require_function(functionName, productName)
     end
 end
 
-function add_build_paths(repoRoot)
-    configFile = fullfile(repoRoot, 'Configurefiles', 'INSTALL.json');
-    config = jsondecode(fileread(configFile));
+function add_build_paths(repoRoot, config)
+    % 将已校验清单 config 中启用的本地目录加入构建路径。repoRoot 为源码根目录。
 
     addpath(repoRoot);
     add_existing_paths(repoRoot, string(config.packages.modules.PATH), false);
@@ -259,12 +261,13 @@ function add_build_paths(repoRoot)
 end
 
 function add_configured_paths(repoRoot, packages)
+    % 按包组清单中的 SETPATH 注册 repoRoot 下的已安装包。
     packageNames = fieldnames(packages);
 
     for i = 1:numel(packageNames)
         package = packages.(packageNames{i});
 
-        if isfield(package, 'SETPATH') && package.SETPATH
+        if package.SETPATH
             add_existing_paths(repoRoot, string(package.PATH), true);
         end
 

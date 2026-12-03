@@ -23,14 +23,11 @@ function Str = del_quotation(str)
         Str {mustBeTextScalar}
     end
 
-    str = convertStringsToChars(str);
+    str = strip_conf_whitespace(convertStringsToChars(str));
 
-    if or(and(startsWith(str, "'"), endsWith(str, "'")), and(startsWith(str, '"'), endsWith(str, '"')))
-        Str = str(2:end - 1);
+    if numel(str) >= 2 && str(1) == str(end) && any(str(1) == '''"')
+        Str = strip_conf_whitespace(str(2:end - 1));
     else
         Str = str;
     end
-
-    Str = strip(Str);
-
 end

@@ -23,7 +23,7 @@ ST_Mbaysalt('rm')                                    % 移除路径
 
 ## 构建 Python 包或共享库
 
-`Scripts/build_python_package.m`，`Target` 支持：`ctf`（默认，Python 包与 CTF）、`so`（MATLAB Runtime 依赖的共享库）、`coder`（独立原生库，需 `CoderArgs` 固定接口）。产物写入 `build/{python,shared,coder}` 并附带 `api.json`。
+`Scripts/build_python_package.m`，`Target` 支持：`ctf`（默认，Python 包与 CTF）、`so`（MATLAB Runtime 依赖的共享库）、`coder`（独立原生库，需 `CoderArgs` 固定接口）。产物写入 `build/{python,shared,coder}` 并附带 `api.json`。默认 Python 目标可执行 `./build.sh calc_sound_speed.m`。如需指定安装清单，在 MATLAB 函数中传入 `ManifestFile`。
 
 ```matlab
 build_python_package({'calc_weather_front.m','calc_thermocline.m','calc_sound_speed.m'}, 'Target', 'ctf');
@@ -37,7 +37,7 @@ build_python_package({'calc_weather_front.m','calc_thermocline.m','calc_sound_sp
 addpath('Tests'); run_all_tests
 ```
 
-在干净的 MATLAB 路径下运行：先由 `ST_Mbaysalt` 按 `Configurefiles/INSTALL.json` 只安装测试依赖，再运行全部 `Tests/test_*.m`，结束后恢复原路径。每次推送由 GitHub Actions 自动运行（`.github/workflows/test.yml`）。
+测试从 `Tests/fixtures/install-test-dependencies.json` 加载本地已安装的依赖，结束后恢复调用前的 MATLAB 路径。GitHub Actions 先安装依赖，再离线运行测试。
 
 ## 目录
 

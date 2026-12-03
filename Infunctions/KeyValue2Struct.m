@@ -12,49 +12,55 @@ function varargout = KeyValue2Struct(key_cell, value_cell, key_searched)
     %           struct                            || required: True || type: struct || example: struct('key1','value1','key2','value2')
     %           struct with fields name and value || required: True || type: struct || example: struct('name',{'key1','key2'},'value',{'value1','value2'})'
     %         nargin == 3:
-    %           value of varargin                 || required: False|| type: string || example: "value1"
+    %           value of key_searched                 || required: False|| type: string || example: "value1"
     %           struct                            || required: True || type: struct || example: struct('key1','value1','key2','value2')
     %           struct with fields name and value || required: True || type: struct || example: struct('name',{'key1','key2'},'value',{'value1','value2'})'
     % =================================================================================================================
-    % Example:
+    % Throws:
+    %       DuplicateKey, InvalidKey or MissingKey. Key positions start at 1.
+    % =================================================================================================================
+    % Updates:
+    %       2026-12-03: Reject invalid, duplicate and missing keys.
+    % =================================================================================================================
+    % Examples:
     %       Struct = KeyValue2Struct(key_cell,value_cell);
-    %       [value1,Struct] = KeyValue2Struct(key,value,'key1');
+    %       [value1,Struct] = KeyValue2Struct(key_cell,value_cell,'key1');
     %       [a,b,c] = KeyValue2Struct({'a','b'},{1,2},'a');
     % =================================================================================================================
 
-    % No need arguments
-
-    if nargin > 2
-        key_searched = convertStringsToChars(key_searched);
-    end
-
-    key_cell = cellfun(@(Key) StartWith_digit(Key, 'f'), key_cell, 'UniformOutput', false);
-    key_cell = cellfun(@(Key) convertStringsToChars(Key), key_cell, 'UniformOutput', false);
-    key_cell = matlab.lang.makeUniqueStrings(key_cell, {}, namelengthmax);
-    D = [key_cell; value_cell]';
-    varargout{1} = cell2struct(value_cell, key_cell, 2);
-    fields = {'name', 'value'};
-    varargout{2} = cell2struct(D, fields, 2);
-
-    if nargin > 2
-        varargout{3} = varargout{2};
-        varargout{2} = varargout{1};
-
-        if ~isfield(varargout{1}, key_searched)
-            varargout{1} = '';
-            warning('Key "%s" not found in struct', key_searched);
-        else
-            varargout{1} = varargout{1}.(key_searched);
+    keys = cellfun(@convertStringsToChars, key_cell(:).', 'UniformOutput', false);
+    values = value_cell(:).';
+    firstPositions = containers.Map('KeyType', 'char', 'ValueType', 'double');
+    for i = 1:numel(keys)
+        key = keys{i};
+        if ~isempty(key) && isstrprop(key(1), 'digit')
+            key = ['f', key];
+            keys{i} = key;
         end
-
-    end
-
-    function Key = StartWith_digit(Key, pre)
-
-        if isstrprop(Key, 'digit')
-            Key = [pre, Key];
+        if isKey(firstPositions, key)
+            error('KeyValue2Struct:DuplicateKey', '配置键重复: key=%s, position=%d, firstPosition=%d', ...
+                key, i, firstPositions(key));
         end
-
+        firstPositions(key) = i;
     end
 
+    try
+        data = cell2struct(values, keys, 2);
+    catch problem
+        if ~strcmp(problem.identifier, 'MATLAB:Cell2Struct:InvalidFieldName')
+            rethrow(problem);
+        end
+        position = find(~cellfun(@isvarname, keys) & ~cellfun(@iskeyword, keys), 1);
+        error('KeyValue2Struct:InvalidKey', '配置键无效: key=%s, position=%d', keys{position}, position);
+    end
+    pairs = cell2struct([keys; values].', {'name', 'value'}, 2);
+    if nargin == 2
+        varargout = {data, pairs};
+    else
+        key = convertStringsToChars(key_searched);
+        if ~isfield(data, key)
+            error('KeyValue2Struct:MissingKey', '缺少配置项: key=%s', key);
+        end
+        varargout = {data.(key), data, pairs};
+    end
 end
