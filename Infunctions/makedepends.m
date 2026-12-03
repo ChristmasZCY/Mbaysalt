@@ -17,6 +17,7 @@ function [fList, pList, entryFiles] = makedepends(funName, varargin)
     % Updates:
     %       2024-12-13: Created, by Christmas;
     %       2026-09-12: Added multiple entries, noninteractive analysis and structure-preserving copy, by Codex;
+    %       2026-12-03: Preserve scalar char input in normalize_text_list;
     % =================================================================================================================
     % Examples:
     %       makedepends('calc_weather_front.m');
@@ -120,7 +121,8 @@ function values = normalize_text_list(value, argumentName)
         error('makedepends:InvalidInput', '%s must be text or a cell array of character vectors.', argumentName);
     end
 
-    values = strip(string(value(:)));
+    values = strip(string(value));
+    values = values(:);
 
     if isempty(values) || any(strlength(values) == 0)
         error('makedepends:InvalidInput', '%s must contain at least one nonempty value.', argumentName);

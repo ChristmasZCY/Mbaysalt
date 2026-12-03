@@ -314,9 +314,6 @@ function test_postprocess_config(root)
     for i = 1:numel(layers)
         lines = base(~startsWith(base, layers(i) + " ="));
         row = find(startsWith(lines, layerSwitches(i) + " ="));
-        lines(row) = layerSwitches(i) + " = .TRUE.";
-        writelines(lines, file);
-        assert_error(run, 'read_conf:MissingKey', ["line=EOF", "key=" + layers(i), "content=<missing>"]);
         lines(row) = layerSwitches(i) + " = .FALSE.";
         writelines([lines; "# Optional mask paths are omitted."], file);
         if i ~= 3

@@ -5,17 +5,21 @@ function varargout = read_conf(confin, varargin)
     %       confin: configuration file             || required: True || type: char or string  ||  format: *.conf
     %       varargin: (optional input)
     %           varargin{1}: keyToGet              || required: False|| type: char or string  ||  format: 'f2dmFile'
+    % =================================================================================================================
+    % Returns:
     %       varargout: (optional output)
     %         nargin == 1:
     %           varargout{1}: struct               || required: False|| type: struct          ||  format: struct(1*1)
     %           varargout{2}: struct               || required: False|| type: struct          ||  format: struct(n*1) --> name value
+    %           varargout{3}: struct               || required: False|| type: struct          ||  format: struct(1*n) --> line rawLine
     %         nargin == 2:
-    %           varargout{1}: value                || required: False|| type: char or string  ||  format: '/Users/.../f2dmFile.2dm'
-    %           varargout{2}: struct               || required: False|| type: struct          ||  format: struct(n*1) --> name value
-    %           varargout{3}: struct               || required: False|| type: struct          ||  format: struct(1*1)
+    %           varargout{1}: value                || required: False|| type: any             ||  format: '/Users/.../f2dmFile.2dm'
+    %           varargout{2}: struct               || required: False|| type: struct          ||  format: struct(1*1)
+    %           varargout{3}: struct               || required: False|| type: struct          ||  format: struct(n*1) --> name value
+    %           varargout{4}: struct               || required: False|| type: struct          ||  format: struct(1*n) --> line rawLine
     % =================================================================================================================
-    % Returns:
-    %
+    % Throws:
+    %       InvalidLine, DuplicateKey, ReservedKey or MissingKey for invalid records or lookups.
     % =================================================================================================================
     % Updates:
     %       ****-**-**:     Created,                by Christmas;
@@ -24,12 +28,14 @@ function varargout = read_conf(confin, varargin)
     %       2026-11-22:     Safe array parsing,     by Christmas;
     %       2026-11-22:     Fixed digit key values, by Christmas;
     %       2026-11-23:     Unified value rules,     by Christmas;
+    %       2026-12-03:     Validate lines, keys, lists and dicts with source locations;
     % =================================================================================================================
-    % Example:
+    % Examples:
     %       conf = read_conf(confin)
     %       [conf, kv] = read_conf(confin)
     %       Value = read_conf(confin, 'f2dmFile')
-    %       [Value, kv, conf] = read_conf(confin, 'f2dmFile')
+    %       [Value, conf, kv] = read_conf(confin, 'f2dmFile')
+    %       [conf, kv, locations] = read_conf(confin)
     % =================================================================================================================
 
     arguments (Input)
@@ -40,126 +46,110 @@ function varargout = read_conf(confin, varargin)
         varargin
     end
 
-    fid = fopen(confin, 'r');
+    commentPrefixes = {'#', '!', '//', ';'}; % 整行注释的起始标记。
+    inlineCommentPattern = '"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*''|#'; % 跳过带引号的文本，定位外部井号。
+    reservedKeys = {'FILEPATH', 'DEFAULT'}; % 读取后自动加入的键。
 
+    fid = fopen(confin, 'r', 'n', 'UTF-8');
     if fid == -1
         error('Cannot open file %s', confin);
     end
+    closeFile = onCleanup(@() fclose(fid)); %#ok<NASGU>
 
-    l_num = 1;
-    kv_conf = cell(0);
-    first_line = true;
-
-    while ~feof(fid)
-        line = strip(fgetl(fid));
-
-        if first_line
-            line = strip(line, char(65279)); % UTF-8 BOM
-            first_line = false;
+    lineNumber = 0;
+    keys = {};
+    values = {};
+    locations = struct('line', {}, 'rawLine', {});
+    includeLocations = nargout >= 3 + (nargin > 1);
+    firstLines = containers.Map('KeyType', 'char', 'ValueType', 'double');
+    invalidKey = '';
+    while true
+        rawLine = fgetl(fid);
+        if ~ischar(rawLine)
+            break
+        end
+        lineNumber = lineNumber + 1;
+        if lineNumber == 1
+            rawLine = strip(rawLine, char(65279)); % UTF-8 BOM
+        end
+        line = strip(rawLine);
+        if isempty(line) || startsWith(line, commentPrefixes)
+            continue
         end
 
-        if isempty(line) || startsWith(line, '#') || startsWith(line, '!') || startsWith(line, '//') || startsWith(line, ';')
-            continue;
+        [positions, markers] = regexp(line, inlineCommentPattern, 'start', 'match');
+        comment = find(strcmp(markers, '#'), 1);
+        if ~isempty(comment)
+            line = strip(line(1:positions(comment) - 1));
         end
-
-        F = strfind(line, "#"); % 可能有多个
-
-        if ~isempty(F)
-            line = strip(line(1:F(1) - 1));
-        end
-
-        if ~contains(line, '=')
-            warning('read_conf:NoAssignment', '配置行缺少等号，已跳过: %s', line);
-            continue;
-        end
-
-        kv_conf{l_num} = line;
-        l_num = l_num + 1;
-
-    end
-
-    fclose(fid);
-
-    %-cellfun: 对cell中的每个元素执行函数
-    %-strsplit: 将字符串分割成单词
-    %-str2bool: 将字符串转换为逻辑值
-    %-str2func: 将字符串转换为函数句柄
-    %-str2sym: 将字符串转换为符号表达式
-    %-str2mat: 将字符串转换为矩阵
-    [key, value] = cellfun(@parse_line, kv_conf, 'UniformOutput', false);
-
-    valid = ~cellfun(@isempty, key);
-    key = key(valid);
-    value = value(valid);
-
-    % 重复键改名为 <key>_dup<N>；手写键名与已分配名永不作为候选
-    original = key;
-    seen = {};
-    used = {};
-    for i = 1:numel(key)
-        k = key{i};
-        if ismember(k, seen)
-            n = 1;
-            while true
-                cand = sprintf('%s_dup%d', k, n);
-                n = n + 1;
-                if ~ismember(cand, original) && ~ismember(cand, used)
-                    break
-                end
+        separator = find(line == '=', 1);
+        if isempty(separator) || any(ismember(line(1:separator - 1), '{:'))
+            head = regexp(line, '^[^\s:]+', 'match', 'once'); % 缺少赋值符时取行首的候选键。
+            if isempty(head) || any(ismember(head, '{}='))
+                head = '<missing>';
             end
-            key{i} = cand;
-        else
-            seen{end + 1} = k; %#ok<AGROW>
+            error('read_conf:InvalidLine', '配置行缺少等号: file=%s, line=%d, key=%s, content=%s', ...
+                confin, lineNumber, head, rawLine);
         end
-        used{end + 1} = key{i}; %#ok<AGROW>
+
+        key = strip(line(1:separator - 1));
+        if isempty(key)
+            error('read_conf:InvalidLine', '配置行键名为空: file=%s, line=%d, key=<empty>, content=%s', ...
+                confin, lineNumber, rawLine);
+        end
+        if isstrprop(key(1), 'digit')
+            key = ['f', key];
+        end
+
+        if any(strcmp(key, reservedKeys))
+            error('read_conf:ReservedKey', '配置键为保留键: file=%s, line=%d, key=%s, content=%s', ...
+                confin, lineNumber, key, rawLine);
+        end
+        if isKey(firstLines, key)
+            error('read_conf:DuplicateKey', '配置键重复: file=%s, line=%d, firstLine=%d, key=%s, content=%s', ...
+                confin, lineNumber, firstLines(key), key, rawLine);
+        end
+        firstLines(key) = lineNumber;
+        keys{end + 1} = key; %#ok<AGROW>
+        location = struct('line', lineNumber, 'rawLine', rawLine);
+        if isempty(invalidKey) && ~isvarname(key) && ~iskeyword(key)
+            invalidKey = key;
+            invalidLocation = location;
+        end
+        values{end + 1} = parse_value(strip(line(separator + 1:end)), confin, key, location); %#ok<AGROW>
+        if includeLocations
+            locations(end + 1) = location; %#ok<AGROW>
+        end
     end
 
-    if ismember('FILEPATH', key)
-        warning('read_conf:ReservedKey', '配置文件已定义 FILEPATH，保留配置值');
+    if ~isempty(invalidKey)
+        % 保留重复键优先的诊断顺序，避免 cell2struct 回显非法键。
+        rawLine = invalidLocation.rawLine;
+        error('read_conf:InvalidLine', '配置键无效: file=%s, line=%d, key=%s, content=%s', ...
+            confin, invalidLocation.line, invalidKey, rawLine);
+    end
+    keys{end + 1} = 'FILEPATH';
+    values{end + 1} = confin;
+    [conf, pairs] = KeyValue2Struct(keys, values);
+    conf.DEFAULT = conf;
+    if nargin == 1
+        varargout = {conf, pairs, locations};
     else
-        key = [key, {'FILEPATH'}];
-        value = [value, {confin}];
-    end
-
-    [varargout{1}, varargout{2}] = KeyValue2Struct(key, value);
-    varargout{1} = make_DEFAULT(varargout{1});
-
-    if nargin > 1
-        varargout{3} = varargout{2};
-        varargout{2} = varargout{1};
-
-        keyToGet = varargin{1};
-        varargin(1) = [];
-
-        if ~isfield(varargout{1}, keyToGet)
-            varargout{1} = '';
-            warning('Key "%s" not found in struct', keyToGet);
-        else
-            varargout{1} = varargout{1}.(keyToGet);
+        requestedKey = convertStringsToChars(varargin{1});
+        key = requestedKey;
+        if ~isempty(key) && isstrprop(key(1), 'digit')
+            key = ['f', key];
         end
-
+        if ~isfield(conf, key)
+            error('read_conf:MissingKey', '缺少配置项: file=%s, line=EOF, key=%s, content=<missing>', confin, requestedKey);
+        end
+        varargout = {conf.(key), conf, pairs, locations};
     end
-
 end
 
-function [key, value] = parse_line(line)
-    % Split a configuration record at its first assignment and convert the value.
-    separator = find(line == '=', 1);
-    key = strip(line(1:separator - 1));
-    value = strip(line(separator + 1:end));
-
-    if isempty(key)
-        warning('read_conf:EmptyKey', '配置行键为空，已跳过: %s', line);
-        key = '';
-        value = [];
-        return
-    end
-
+function value = parse_value(value, file, key, location)
+    % 转换值文本并返回对应类型。列表或字典格式错误会报告 file、key 和原行 location。
     value = del_quotation(value);
-
-    if isstrprop(key(1), 'digit')
-        key = ['f', key];
-    end
 
     if isempty(value)
         value = [];
@@ -174,11 +164,19 @@ function [key, value] = parse_line(line)
         if ok
             value = array;
         else
-            value = listStr_to_cell(value);
+            try
+                value = listStr_to_cell(value);
+            catch problem
+                if ~strcmp(problem.identifier, 'listStr_to_cell:InvalidSyntax')
+                    rethrow(problem);
+                end
+                error('read_conf:InvalidLine', '%s: file=%s, line=%d, key=%s, content=%s', ...
+                    problem.message, file, location.line, key, location.rawLine);
+            end
         end
 
     elseif startsWith(value, '{')
-        value = json_to_struct(value);
+        value = json_to_struct(value, [], file, key, location);
     elseif is_conf_number(value)
         value = str2double(value);
     end
@@ -189,9 +187,9 @@ function [result, ok] = parse_conf_array(source)
     % Parse a bracketed numeric array without executing code: + - * / ^, parentheses,
     % unary signs, colon ranges, nested [], ';' rows and constants pi Inf true false;
     % anything else returns ok = false.
-    number = '(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?';
-    identifier = '[A-Za-z_]\w*';
-    pattern = [number '|' identifier '|\S'];
+    number = '(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'; % 数组中的无符号十进制数，可带指数。
+    identifier = '[A-Za-z_]\w*'; % 待识别的常量名。
+    pattern = [number '|' identifier '|\S']; % 匹配数值、标识符或单个非空白字符。
     [first, last, tokens] = regexp(source, pattern, 'start', 'end', 'match');
     tokens{end + 1} = ''; % End marker for lookahead.
     pos = 2; % read_conf already recognized the opening bracket.
@@ -375,17 +373,9 @@ function [result, ok] = parse_conf_array(source)
     end
 end
 
-function Struct = make_DEFAULT(structIn)
-    Struct = structIn;
-    if isfield(Struct, 'DEFAULT')
-        warning('read_conf:ReservedKey', '配置文件已定义 DEFAULT，保留配置值');
-    else
-        Struct.DEFAULT = structIn;
-    end
-end
-
 function tf = is_conf_number(value)
     % Local scalar-number check for read_conf values; shared is_number.m is unchanged.
-    tf = ~isempty(regexp(value, '^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$', 'once')) ...
-        || ~isempty(regexp(value, '^[+-]?(nan|inf)$', 'once', 'ignorecase'));
+    numberPattern = '^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$'; % 可带符号和指数的十进制标量。
+    specialPattern = '^[+-]?(nan|inf)$'; % 可带符号的特殊数值。
+    tf = ~isempty(regexp(value, numberPattern, 'once')) || ~isempty(regexp(value, specialPattern, 'once', 'ignorecase'));
 end

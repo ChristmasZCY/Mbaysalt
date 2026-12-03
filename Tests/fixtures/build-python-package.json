@@ -7,7 +7,7 @@
         "CHECK": ["mf_save.m", "file", "2"], "DEPTH": 1, "BRANCH": "main"
       },
       "matFVCOM": {
-        "INSTALL": false, "SETPATH": false,
+        "INSTALL": false, "SETPATH": true,
         "PATH": "Exfunctions/matFVCOM", "URL": "",
         "CHECK": ["f_load_grid.m", "file", "2"], "DEPTH": 1, "BRANCH": "main"
       },

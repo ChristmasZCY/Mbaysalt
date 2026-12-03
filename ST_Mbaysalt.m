@@ -21,6 +21,7 @@ function varargout = ST_Mbaysalt(varargin)
     %           (kept for the session)
     %       PATH: git.path is prepended when git.method is CMD (kept for the session)
     %       GIT_SSL_NO_VERIFY: set to 1 when AUTO selects CMD on MATLAB < R2023b (kept for the session)
+    %       Manifest: Configurefiles/INSTALL.json (default), overridden by ./INSTALL.json or explicit *.json argument
     % =================================================================================================================
     % Updates:
     %       ****-**-**:     See Mainpath.m
@@ -45,6 +46,7 @@ function varargout = ST_Mbaysalt(varargin)
     %       2026-11-22:     Explicit *.json takes precedence over ./INSTALL.json,   by Christmas;
     %       2026-11-22:     CLI clone: credential-free origin, warn on failure,     by Christmas;
     %       2026-11-22:     Fixed get_git_method error paths,                       by Christmas;
+    %       2026-12-03:     Validate manifest at entry, fix BASEPATH and noclone/rm side effects;
     % =================================================================================================================
     % Examples:
     %       ST_Mbaysalt                             % Add all path
@@ -88,10 +90,9 @@ function varargout = ST_Mbaysalt(varargin)
 
     end
 
-    if ispref('Mbaysalt', 'init') && strcmp(getpref('Mbaysalt', 'init'), 'DONE')
-        init = false;
-    else
-        init = true;
+    % noclone 不自动初始化，调用方可显式指定 init。
+    if ~strcmp(cmd, 'noclone')
+        init = ~ispref('Mbaysalt', 'init') || ~strcmp(getpref('Mbaysalt', 'init'), 'DONE');
     end
 
     if isfile('./INSTALL.json')
@@ -115,15 +116,25 @@ function varargout = ST_Mbaysalt(varargin)
 
     clear i
 
-    Jstruct = jsondecode(fileread(Jfile)); Jstruct.FILEPATH = Jfile;
-    PATH.modules = fullfile(PATH.basepath, Jstruct.packages.modules.PATH); % modules
-    PATH.builtin = fullfile(PATH.basepath, Jstruct.packages.builtin.PATH); % builtin
+    % 清单须在注册任何清单路径前校验，只临时加入解析器所在目录。
+    originalPath = path;
+    restorePath = onCleanup(@() path(originalPath));
+    addpath(fullfile(PATH.basepath, 'Infunctions'));
+    Jstruct = load_install_manifest(convertStringsToChars(Jfile));
+    clear restorePath
+    Jstruct.BASEPATH = PATH.basepath;
+    PATH.modules = cellstr(fullfile(PATH.basepath, string(Jstruct.packages.modules.PATH)));
+    PATH.builtin = cellstr(fullfile(PATH.basepath, string(Jstruct.packages.builtin.PATH)));
 
     STATUS = 0;
 
-    if strcmp(cmd, 'add') | strcmp(cmd, 'noclone')
-        addpath(strjoin(PATH.modules, pathsep)); % cellfun(@addpath, PATH.module); 慢
-        addpath(strjoin(PATH.builtin, pathsep));
+    if strcmp(cmd, 'add') || strcmp(cmd, 'noclone')
+        if ~isempty(PATH.modules)
+            addpath(strjoin(PATH.modules, pathsep)); % cellfun(@addpath, PATH.module); 慢
+        end
+        if ~isempty(PATH.builtin)
+            addpath(strjoin(PATH.builtin, pathsep));
+        end
     end
 
     if strcmp(cmd, 'test')
@@ -295,7 +306,7 @@ end
 
 function STATUS = fixed_t_tide(Jstruct)
     % 为t_tide工具包的t_tide.m文件添加ref参数
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.download.t_tide.PATH, 't_tide.m'); % which('t_tide.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.download.t_tide.PATH, 't_tide.m'); % which('t_tide.m');
     STATUS = 0;
 
     if ~exist(m_filepath, "file")
@@ -325,7 +336,7 @@ end
 
 function STATUS = fixed_setup_nctoolbox_java(Jstruct)
     % 修正nctoolbox工具包的setup_nctoolbox_java.m函数在高版本matlab中的报错
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.nctoolbox.PATH, 'java', 'setup_nctoolbox_java.m'); % which('setup_nctoolbox_java.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.nctoolbox.PATH, 'java', 'setup_nctoolbox_java.m'); % which('setup_nctoolbox_java.m');
     STATUS = 0;
 
     if ~exist(m_filepath, "file")
@@ -355,7 +366,7 @@ end
 
 function STATUS = fixed_tmd_v2_5_parpool(Jstruct, functionName)
     % 修正TMDToolbox_v2_5工具包的${functionName}.m(tmd_ellipse.m)函数,由于'path'函数无法在'parpool("Threads")'中使用
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.TMDToolbox_v2_5.PATH, 'TMD', sprintf('%s.m', functionName)); % which('tmd_ellipse.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.TMDToolbox_v2_5.PATH, 'TMD', sprintf('%s.m', functionName)); % which('tmd_ellipse.m');
     STATUS = 0;
 
     if ~exist(m_filepath, "file")
@@ -385,14 +396,14 @@ end
 
 function STATUS = supplement_matFVCOM(Jstruct)
     % 为matFVCOM添加Contents.m和functionSignatures.json和...
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.matFVCOM.PATH, 'f_load_grid.m'); % which('f_load_grid.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.matFVCOM.PATH, 'f_load_grid.m'); % which('f_load_grid.m');
 
     if ~exist(m_filepath, "file")
         STATUS = 0;
         return
     end
 
-    basepath = fileparts(fileparts(Jstruct.FILEPATH));
+    basepath = Jstruct.BASEPATH;
     path_in = fullfile(basepath, Jstruct.supplement.matFVCOM.PATH_IN);
     path_out = fullfile(basepath, Jstruct.supplement.matFVCOM.PATH_OUT);
     files_in = fullfile(path_in, string(Jstruct.supplement.matFVCOM.FILES));
@@ -453,14 +464,14 @@ end
 
 function STATUS = supplement_matFigure(Jstruct)
     % 为matFigure添加Contents.m和functionSignatures.json和...
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.matFigure.PATH, 'cm_disp.m'); % which('cm_disp.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.matFigure.PATH, 'cm_disp.m'); % which('cm_disp.m');
 
     if ~exist(m_filepath, "file")
         STATUS = 0;
         return
     end
 
-    basepath = fileparts(fileparts(Jstruct.FILEPATH));
+    basepath = Jstruct.BASEPATH;
     path_in = fullfile(basepath, Jstruct.supplement.matFigure.PATH_IN);
     path_out = fullfile(basepath, Jstruct.supplement.matFigure.PATH_OUT);
     files_in = fullfile(path_in, string(Jstruct.supplement.matFigure.FILES));
@@ -514,14 +525,14 @@ end
 
 function STATUS = supplement_cdt(Jstruct)
     % 为cdt添加functionSignatures.json
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.cdt.PATH, 'CDT_reduced.jpg'); % which('CDT_reduced.jpg');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.cdt.PATH, 'CDT_reduced.jpg'); % which('CDT_reduced.jpg');
 
     if ~exist(m_filepath, "file")
         STATUS = 0;
         return
     end
 
-    basepath = fileparts(fileparts(Jstruct.FILEPATH));
+    basepath = Jstruct.BASEPATH;
     path_in = fullfile(basepath, Jstruct.supplement.cdt.PATH_IN);
     path_out = fullfile(basepath, Jstruct.supplement.cdt.PATH_OUT);
     files_in = fullfile(path_in, string(Jstruct.supplement.cdt.FILES));
@@ -575,7 +586,7 @@ end
 
 function STATUS = fixed_mexcdf(Jstruct)
     % 修复mexcdf工具包的ncmex.m在MATLAB高版本的报错
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.download.mexcdf.PATH, 'netcdf_toolbox', 'netcdf', 'ncutility', 'ncmex.m'); % which('ncmex.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.download.mexcdf.PATH, 'netcdf_toolbox', 'netcdf', 'ncutility', 'ncmex.m'); % which('ncmex.m');
 
     if ~exist(m_filepath, "file")
         STATUS = 0;
@@ -605,8 +616,8 @@ end
 
 function STATUS = fixed_m_gshhs(Jstruct)
     % 更改m_map工具包的m_gshhs.m文件的FILNAME
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.download.m_map.PATH, 'm_gshhs.m'); % which('m_gshhs.m');
-    gshhsc_path = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.download.gshhs.PATH, 'gshhs_c.b');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.download.m_map.PATH, 'm_gshhs.m'); % which('m_gshhs.m');
+    gshhsc_path = fullfile(Jstruct.BASEPATH, Jstruct.packages.download.gshhs.PATH, 'gshhs_c.b');
     gshhs_filepath = [fileparts(gshhsc_path) filesep];
 
     if ~(exist(m_filepath, "file") && exist(gshhsc_path, "file"))
@@ -636,8 +647,8 @@ end
 
 function STATUS = fixed_m_etopo2(Jstruct)
     % 更改m_map工具包的m_etopo2.m文件的FILNAME
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.download.m_map.PATH, 'm_etopo2.m'); % which('m_etopo2.m');
-    etopo2_path = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.download.etopo1.PATH, 'etopo1_ice_g_i2.bin');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.download.m_map.PATH, 'm_etopo2.m'); % which('m_etopo2.m');
+    etopo2_path = fullfile(Jstruct.BASEPATH, Jstruct.packages.download.etopo1.PATH, 'etopo1_ice_g_i2.bin');
     etopo2_filepath = [fileparts(etopo2_path) filesep];
 
     if ~(exist(m_filepath, "file") && exist(etopo2_path, "file"))
@@ -681,7 +692,7 @@ function STATUS = fixed_cftime(Jstruct)
         tparts = textscan(tunit, '%s since %[^\n]', 1);
         tparts{2} = datetime(tparts{2});
     %}
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.cdt.PATH, 'cdt', 'cftime.m'); % which('cftime.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.cdt.PATH, 'cdt', 'cftime.m'); % which('cftime.m');
     STATUS = 0;
 
     if ~exist(m_filepath, "file")
@@ -728,7 +739,7 @@ end
 
 function STATUS = install_ann_wrapper(Jstruct)
     % 安装 ann_wrapper
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.ann_wrapper.PATH, 'ann_class_compile.m'); % which('ann_class_compile.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.ann_wrapper.PATH, 'ann_class_compile.m'); % which('ann_class_compile.m');
 
     if ~exist(m_filepath, "file")
         STATUS = 0;
@@ -766,7 +777,7 @@ end
 
 function STATUS = install_irfu_matlab(Jstruct)
     % 安装 irfu_matlab
-    m_filepath = fullfile(fileparts(fileparts(Jstruct.FILEPATH)), Jstruct.packages.gitclone.irfu_matlab.PATH, 'irf.m'); % which('irf.m');
+    m_filepath = fullfile(Jstruct.BASEPATH, Jstruct.packages.gitclone.irfu_matlab.PATH, 'irf.m'); % which('irf.m');
 
     if ~exist(m_filepath, "file")
         STATUS = 0;
@@ -785,12 +796,14 @@ function [STATUS, PATH] = install_pkgs(PATH, Jstruct, control)
     % packages.gitclone --> START
     fields_gitclone = fieldnames(Jstruct.packages.gitclone)';
     Git = Jstruct.git;
-    Git = get_git_method(Git, Jstruct.FILEPATH); %get git是CMD还是MATLAB自带 | add .CHECK
     CLONES = struct('');
     PATH.exfunctions.gitclone = [];
 
-    if ~Git.CHECK
-        warning("git is not installed, functions at packages:gitclone will not be installed, please install git or set in 'INSTALL.json' and run %s again.", mfilename);
+    if ~isequal(control, 'rm') && Git.TF
+        Git = get_git_method(Git); %get git是CMD还是MATLAB自带 | add .CHECK
+        if ~Git.CHECK
+            warning("git is not installed, functions at packages:gitclone will not be installed, please install git or set in 'INSTALL.json' and run %s again.", mfilename);
+        end
     end
 
     for field_cell = fields_gitclone
@@ -821,7 +834,7 @@ function [STATUS, PATH] = install_pkgs(PATH, Jstruct, control)
 
                 if ~(exist(pkg.CHECK{1}, pkg.CHECK{2}) == str2double(pkg.CHECK{3})) && pkg.SETPATH % 如果不同时判断pkg.SETPATH, 当pkg.INSATLL && ~pkg.SETPATH 由于不在路径中检测不到会重复下载
 
-                    if isfield(Git, 'mirror') && ~isempty(Git.mirror)
+                    if ~isempty(Git.mirror)
                         pkg_url = replace(pkg.URL, 'https://github.com', del_filesep(Git.mirror)); % mirror
                     else
                         pkg_url = pkg.URL;
@@ -1078,7 +1091,7 @@ end
 
 function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
     % Clone pkg into pkg_path; a CLI clone with credentials resets origin to the credential-free URL.
-    % Returns the native clone handle or empty text; command failures warn Mbaysalt:CloneFailed.
+    % Returns the native clone handle or empty text; CLI failures warn Mbaysalt:CloneFailed.
     CLONE = '';
     method = Git.method;
     username = Git.username;
@@ -1095,17 +1108,19 @@ function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
 
             % Keep origin free of HTTP userinfo from either the URL or Git settings.
             origin = regexprep(pkg_url, '(?i)(https?://)[^/@?#]+@', '$1');
-            if ~strcmp(username, 'None') && ~strcmp(password, 'None')
+            if ~isempty(username) && ~isempty(password) && ~strcmp(username, 'None') && ~strcmp(password, 'None')
                 % https://blog.csdn.net/qq_45859054/article/details/108036754
                 username = strrep(char(java.net.URLEncoder.encode(username, 'UTF-8')), '+', '%20');
                 password = strrep(char(java.net.URLEncoder.encode(password, 'UTF-8')), '+', '%20');
                 pkg_url = replace(origin, '://', sprintf('://%s:%s@', username, password));
             end
 
-            txt = sprintf('git clone -b "%s" --depth %d -- "%s" "%s"', Branch, Depth, pkg_url, pkg_path);
+            txt = sprintf('git clone -b "%s" --depth %d -- "%s" "%s"', Branch, Depth, origin, pkg_path);
             disp(txt)
+            command = sprintf('git clone -b "%s" --depth %d -- "%s" "%s"', Branch, Depth, pkg_url, pkg_path);
             % Git saves the clone URL as origin; a successful clone replaces it with the credential-free URL.
-            if system(txt) ~= 0
+            [status, ~] = system(command);
+            if status ~= 0
                 warning('Mbaysalt:CloneFailed', 'Git clone failed for %s.', origin);
             elseif ~strcmp(pkg_url, origin) && system(sprintf('git -C "%s" remote set-url origin "%s"', pkg_path, origin)) ~= 0
                 warning('Mbaysalt:OriginNotCleaned', 'Could not remove credentials from origin in %s.', pkg_path);
@@ -1128,29 +1143,13 @@ function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
 
 end
 
-function Git = get_git_method(Git, Jfile)
-
-    if ~(isfield(Git, 'method') && ~isempty(Git.method) && isa(Git.method, "char") && ...
-            any(strcmpi(Git.method, {'auto', 'cmd', 'matlab'})))
-        [~, line_id] = grep(Jfile, '"method"');
-        if isempty(line_id)
-            line_id = 0;
-        else
-            line_id = line_id(1);
-        end
-        if isfield(Git, 'method') && ~isempty(Git.method)
-            methodText = char(string(Git.method));
-        else
-            methodText = '<missing>';
-        end
-        error('Mbaysalt:InvalidGitMethod', 'Invalid git.method in %s at line %d: "%s". Use AUTO, CMD or MATLAB.', ...
-            Jfile, line_id, methodText);
-    end
+function Git = get_git_method(Git)
+    % 配置已校验。解析实际 Git 实现并返回带 CHECK 可用标志的 Git 设置。
 
     switch lower(Git.method)
         case {'cmd'}
 
-            if isfield(Git, 'path') && ~isempty(Git.path) && isa(Git.path, "char")
+            if ~isempty(Git.path)
                 setenv('PATH', [Git.path, pathsep, getenv('PATH')]);
             end
 
@@ -1163,15 +1162,6 @@ function Git = get_git_method(Git, Jfile)
                 setenv('GIT_SSL_NO_VERIFY', '1'); % export GIT_SSL_NO_VERIFY=1
             end
 
-        case {'matlab'}
-
-            if ~isMATLABReleaseOlderThan("R2023b")
-            else
-                [list_content, line_id] = grep(Jfile, '"method"');
-                error([' MATLAB version less than R2023b! \n ' ...
-                           'Please set "method" at line %d, in "INSTALL.json" to "AUTO" or "CMD"! \n ' ...
-                       'You set --> %s'], line_id(1), char(list_content))
-            end
     end
 
     switch lower(Git.method)

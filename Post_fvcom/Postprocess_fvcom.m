@@ -10,6 +10,9 @@ function Postprocess_fvcom(conf_file, interval, yyyymmdd, day_length, varargin)
     % Returns:
     %       None
     % =================================================================================================================
+    % Configuration:
+    %       User configuration path is passed via conf_file; default field schema is read from Configurefiles/Post_fvcom.conf.
+    % =================================================================================================================
     % Update:
     %       2023-**-**:     Created,                                                            by Christmas;
     %       2023-**-**:     Adjusted method of calculate to rectangule grid,                    by Christmas;
@@ -40,6 +43,7 @@ function Postprocess_fvcom(conf_file, interval, yyyymmdd, day_length, varargin)
     %       2025-01-21:     Added Switch of hmax,                                               by Christmas;
     %       2026-01-06:     Added warning if no default conf_file,                              by Christmas;
     %       2026-04-23:     Changed writing ncfile with compression,                            by Christmas;
+    %       2026-12-03:     Fixed check_conf return struct, validate unknown keys, weight paths and Avg_depth;
     % =================================================================================================================
     % Example:
     %       Postprocess_fvcom('Post_fvcom.conf','hourly',20241227,1)
@@ -96,18 +100,6 @@ function Postprocess_fvcom(conf_file, interval, yyyymmdd, day_length, varargin)
 
     if SWITCH.out_avg_level % 平均层
         Avg_depth = para_conf.Avg_depth;
-
-        if size(Avg_depth, 2) ~= 2
-
-            if size(Avg_depth, 1) == 1
-                Avg_depth = reshape(Avg_depth, 2, [])';
-                [list_content, line_id] = grep(conf_file, 'Avg_depth');
-                warning("Wrong set Avg_depth in '%s' line %d, with '%s' \n " + ...
-                    "Maybe you want to set %s", conf_file, line_id(1), list_content{1}, warningText(Avg_depth))
-            end
-
-        end
-
     end
 
     getdate = datetime(num2str(yyyymmdd), "format", "yyyyMMdd"); clear yyyymmdd
@@ -506,6 +498,7 @@ function Postprocess_fvcom(conf_file, interval, yyyymmdd, day_length, varargin)
                     % ESMFMKFILE = ESMF.MKFILE;
                     GridFile_fvcom = para_conf.GridFile_fvcom;
                     GridFile_wrf = para_conf.GridFile_wrf;
+                    makedirs(fileparts(GridFile_fvcom), fileparts(GridFile_wrf), fileparts(ESMF.NCweightfile));
                     [Lat_m, Lon_m] = meshgrid(Lat, Lon); % 注意: Lat放在前面
                     tt3 = tic;
                     esmf_write_grid(GridFile_fvcom, 'FVCOM', f_nc.x, f_nc.y, f_nc.nv);
@@ -1344,62 +1337,201 @@ function CONF = gen_conf_DAFAULT()
 end
 
 function conf_OUTPUT = check_conf(conf_file)
-    conf_INPUT = read_conf(conf_file); % 读取配置文件
-    conf_DEFAULT = gen_conf_DAFAULT(); % 读取默认配置文件
-    fields_default = fieldnames(conf_DEFAULT);
+    % 读取并校验 conf_file，返回完整配置结构体。错误包含文件、行号、字段及原行。
+    [conf_INPUT, pairs, locations] = read_conf(conf_file);
+    conf_DEFAULT = gen_conf_DAFAULT();
+    weightField = 'WeightFile_Siqi_interp';
+    esmfPaths = {'GridFile_fvcom', 'GridFile_wrf', 'WeightFile_Siqi_ESMF', 'ESMF_NCweightfile'};
+    esmfFields = [esmfPaths, {'ESMF_exe', 'ESMF_MKFILE', 'ESMF_RegridMethod', 'ESMF_ExtrapMethod'}];
+    names = {pairs(1:numel(locations)).name};
+    % 部分示例同时提供驱动脚本使用的目录参数，可保留在同一文件中。
+    sharedFields = {'ControlDir', 'ForcingDir', 'ModelDir', 'PostprocessDir', 'f2dmFile'};
+    fields_default = [setdiff(fieldnames(conf_DEFAULT)', {'FILEPATH', 'DEFAULT'}, 'stable'), {weightField}];
+    allowed = [fields_default, sharedFields];
+    unknown = find(~ismember(names, allowed), 1);
+    if ~isempty(unknown)
+        report('Postprocess_fvcom:UnknownConfigKey', names{unknown}, '未知配置项');
+    end
+    require_fields({'Method_interpn'});
+    if ~ischar(conf_INPUT.Method_interpn)
+        report('Postprocess_fvcom:InvalidConfig', 'Method_interpn', '无效插值方法');
+    end
+    switch conf_INPUT.Method_interpn
+        case 'Siqi_interp'
+            no_need_args = esmfFields;
+        case 'Siqi_ESMF'
+            no_need_args = {weightField};
+        otherwise
+            report('Postprocess_fvcom:InvalidConfig', 'Method_interpn', '无效插值方法');
+    end
+    option_args = [conf_DEFAULT.OPTION_args, no_need_args];
+    require_fields(fields_default(~ismember(fields_default, option_args)));
 
-    if ~isfield(conf_INPUT, 'Method_interpn')
-        error('''%s'' is not definied at ''%s'' !', 'Method_interpn', conf_INPUT.FILEPATH);
+    switches = read_start(conf_INPUT, 'Switch');
+    for name = fieldnames(switches).'
+        if ~islogical(switches.(name{1}))
+            report('Postprocess_fvcom:InvalidConfig', ['Switch_', name{1}], '开关必须为 .TRUE. 或 .FALSE.');
+        end
     end
 
-    if strcmp(conf_INPUT.Method_interpn, 'Siqi_interp') % Siqi_interp 不需要以下参数
-        no_need_args = cellstr(["GridFile_fvcom", "GridFile_wrf", "WeightFile_Siqi_ESMF", "ESMF_exe", "ESMF_NCweightfile", "ESMF_MKFILE", "ESMF_RegridMethod", "ESMF_ExtrapMethod"]);
-        option_args = [conf_DEFAULT.OPTION_args, no_need_args];
-    elseif strcmp(conf_INPUT.Method_interpn, 'Siqi_ESMF') % Siqi_ESMF 不需要以下参数
-        no_need_args = cellstr(["WeightFile_Siqi_interp"]);
-        option_args = [conf_DEFAULT.OPTION_args, no_need_args];
-    end
-
-    clear no_need_args
-
-    LACK_args = cell(0);
-    icount = 1;
-
-    for field = fields_default'
-
-        if isfield(conf_INPUT, field{1})
-            conf_OUTPUT = conf_INPUT.(field{1});
-        else
-
-            if ~ismember(field, option_args)
-                LACK_args{icount} = field{1};
-                icount = icount + 1;
+    switch conf_INPUT.Method_interpn
+        case 'Siqi_interp'
+            file = conf_INPUT.(weightField);
+            if ~ischar(file) || isempty(file) || contains(file, '://') || any(isstrprop(file, 'cntrl'))
+                report('Postprocess_fvcom:InvalidConfig', weightField, 'Siqi_interp 需要有效的权重文件路径');
             end
+            require_weight_path(weightField, switches.make_weight);
+        case 'Siqi_ESMF'
+            for fieldName = esmfPaths
+                field = fieldName{1};
+                file = conf_INPUT.(field);
+                isPathText = (ischar(file) && isrow(file)) || (isstring(file) && isscalar(file) && ~ismissing(file));
+                if ~isPathText || strlength(strip(file)) == 0
+                    report('Postprocess_fvcom:InvalidConfig', field, 'Siqi_ESMF 网格和权重路径必须为非空文本');
+                end
+            end
+            % 生成模式先写两个网格，再由 ESMF 读取网格并写出 NetCDF 权重，最后保存 MAT 权重。
+            % 复用模式只加载 MAT 权重，网格和 NetCDF 权重不会读取。
+            if switches.make_weight
+                outputPaths = strings(size(esmfPaths));
+                for i = 1:numel(esmfPaths)
+                    field = esmfPaths{i};
+                    [parent, fileName] = require_weight_path(field, true);
+                    outputPath = output_key(parent, fileName);
+                    if any(outputPaths(1:i - 1) == outputPath)
+                        report('Postprocess_fvcom:InvalidConfig', field, 'Siqi_ESMF 输出网格与权重文件路径不得重复');
+                    end
+                    outputPaths(i) = outputPath;
+                end
+            else
+                require_weight_path('WeightFile_Siqi_ESMF', false);
+            end
+    end
 
+    if switches.out_avg_level && isfield(conf_INPUT, 'Avg_depth')
+        depth = conf_INPUT.Avg_depth;
+        if ~isnumeric(depth) || isempty(depth) || ~isreal(depth) || ...
+                any(~isfinite(depth(:))) || mod(numel(depth), 2) ~= 0
+            report('Postprocess_fvcom:InvalidConfig', 'Avg_depth', '平均层深度必须由非空偶数个有限实数组成');
+        end
+        if size(depth, 2) ~= 2
+            depth = reshape(depth.', 2, []).';
+            if switches.warningtext
+                row = locations(strcmp(names, 'Avg_depth'));
+                warning("Wrong set Avg_depth in '%s' line %d, with '%s' \nMaybe you want to set %s", ...
+                    conf_file, row.line, row.rawLine, warningText(depth));
+            end
+        end
+        % 深度单位为米，水面为 0；每行按起点、终点排列。
+        if any(depth(:, 1) < 0 | depth(:, 1) > depth(:, 2))
+            report('Postprocess_fvcom:InvalidConfig', 'Avg_depth', '平均层深度区间须满足 0 ≤ 起点 ≤ 终点');
+        end
+        conf_INPUT.Avg_depth = depth;
+    end
+
+    version = conf_INPUT.VERSION_conf;
+    if ~isnumeric(version) || ~isscalar(version) || ~isfinite(version) || version < 3
+        report('Postprocess_fvcom:InvalidConfig', 'VERSION_conf', '配置协议版本应至少为 3');
+    end
+
+    enums = {
+        'Ecology_model', {'.NEMURO.', '.ERSEM.', '.NONE.'}
+        'Model_name', {'.FVCOM.', '.ERSEM.', '.NEMURO.', '.WW3.', '.NONE.'}
+    };
+    for i = 1:size(enums, 1)
+        field = enums{i, 1};
+        if ~ischar(conf_INPUT.(field)) || ~ismember(conf_INPUT.(field), enums{i, 2})
+            report('Postprocess_fvcom:InvalidConfig', field, ['配置值应为 ', strjoin(enums{i, 2}, ', ')]);
+        end
+    end
+
+    conf_OUTPUT = conf_INPUT;
+
+    function [parent, fileName] = require_weight_path(field, isOutput)
+        % 校验字段 field 对应的本地文件，失败时报告配置位置。
+        % isOutput 为真时允许尚未创建的上级目录，并返回原上级路径和文件名。
+        file = convertStringsToChars(conf_INPUT.(field));
+        if ~isOutput
+            if ~isfile(file)
+                report('Postprocess_fvcom:InvalidConfig', field, '权重文件不存在或不是文件');
+            end
+            return
         end
 
+        [parent, base, extension] = fileparts(file);
+        fileName = [base, extension];
+        if isempty(fileName) || ismember(fileName, {'.', '..'}) || isfolder(file) ...
+                || contains(file, '://') || any(isstrprop(file, 'cntrl'))
+            report('Postprocess_fvcom:InvalidConfig', field, '生成权重时需要指定有效的输出文件路径');
+        end
+        directory = parent;
+        while ~isempty(directory) && ~isfolder(directory)
+            ancestor = fileparts(directory);
+            if isfile(directory) || strcmp(ancestor, directory)
+                report('Postprocess_fvcom:InvalidConfig', field, '输出文件的上级路径无效');
+            end
+            directory = ancestor;
+        end
     end
 
-    if ~isempty(LACK_args)
-        error('''%s'' is not definied at ''%s'' !', strjoin(LACK_args, ' & '), conf_INPUT.FILEPATH);
+    function key = output_key(parent, fileName)
+        % 规范化已有上级目录，并对不区分大小写的目录折叠未创建后缀的大小写。
+        root = java.io.File(pwd).toPath();
+        target = root.resolve(fullfile(parent, fileName)).toFile();
+        if isfile(char(target.getPath()))
+            key = string(target.getCanonicalPath());
+            return
+        end
+        directory = root.resolve(parent).toFile().getCanonicalFile();
+        suffix = string(fileName);
+        while ~directory.isDirectory()
+            suffix = fullfile(string(directory.getName()), suffix);
+            directory = directory.getParentFile();
+        end
+        baseDir = char(directory.getCanonicalPath());
+        if ispc || is_case_insensitive_dir(baseDir)
+            suffix = lower(suffix);
+        end
+        key = fullfile(string(baseDir), suffix);
     end
 
-    if double(conf_INPUT.VERSION_conf) < 3 % VERSION_conf 版本必须 >= 3
-        [list_content, line_id] = grep(conf_file, 'VERSION_conf');
-        error(['VERSION_conf must >= 3. !\n ' ...
-               'But you set %s in ''%s'' line %d !'], string(list_content), conf_file, line_id)
+    function tf = is_case_insensitive_dir(baseDir)
+        % 用目录内首个含 ASCII 字母的真实条目翻转大小写，判断是否指向同一文件。
+        entries = dir(baseDir);
+        candidates = [fullfile(baseDir, setdiff({entries.name}, {'.', '..'}, 'stable')), {baseDir}];
+        tf = false;
+        for k = 1:numel(candidates)
+            [folder, base, ext] = fileparts(candidates{k});
+            name = [base, ext];
+            letter = regexp(name, '[A-Za-z]', 'once');
+            a = java.io.File(candidates{k});
+            if ~isempty(letter) && ~java.nio.file.Files.isSymbolicLink(a.toPath())
+                if isstrprop(name(letter), 'upper')
+                    name(letter) = lower(name(letter));
+                else
+                    name(letter) = upper(name(letter));
+                end
+                b = java.io.File(folder, name);
+                tf = b.exists() && ~java.nio.file.Files.isSymbolicLink(b.toPath()) ...
+                    && java.nio.file.Files.isSameFile(a.toPath(), b.toPath());
+                return
+            end
+        end
     end
 
-    if isfield(conf_INPUT, 'Ecology_model') && ~ismember(conf_INPUT.Ecology_model, {'.NEMURO.', '.ERSEM.', '.NONE.'})
-        [list_content, line_id] = grep(conf_file, 'Ecology_model');
-        error(['Ecology_model must be one of ''.NEMURO.'' or ''.ERSEM.'' or ''.NONE.'' !\n ' ...
-               'But you set %s in ''%s'' line %d !'], string(list_content), conf_file, line_id)
+    function require_fields(fields)
+        % 缺项定位到文件级 EOF，并报告第一个未声明字段。
+        missing = find(~ismember(fields, names), 1);
+        if ~isempty(missing)
+            error('read_conf:MissingKey', '缺少配置项: file=%s, line=EOF, key=%s, content=<missing>', ...
+                conf_file, fields{missing});
+        end
     end
 
-    if isfield(conf_INPUT, 'Model_name') && ~ismember(conf_INPUT.Model_name, {'.FVCOM.', '.ERSEM.', '.NEMURO.', '.WW3.', '.NONE.'})
-        [list_content, line_id] = grep(conf_file, 'Model_name');
-        error(['Model_name must be one of ''.FVCOM.'' or ''.ERSEM.'' or ''.NEMURO.'' or ''.WW3.'' or ''.NONE.'' !\n ' ...
-               'But you set %s in ''%s'' line %d !'], string(list_content), conf_file, line_id)
+    function report(id, field, reason)
+        % 输出已声明字段的位置及原行。
+        row = locations(strcmp(names, field));
+        content = row.rawLine;
+        error(id, '%s: file=%s, line=%d, key=%s, content=%s', reason, conf_file, row.line, field, content);
     end
-
 end
