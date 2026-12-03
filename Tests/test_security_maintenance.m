@@ -128,6 +128,10 @@ function test_config()
     writelines(["database = first"; ''; raw], 'secret.conf');
     assert_error(@() read_conf('secret.conf'), 'read_conf:DuplicateKey', ...
         ["file=secret.conf", "line=3", "key=database, content=" + raw]);
+    raw = "endpoint = https://fixture-user:fixture%2Fpassword@host/p";
+    writelines(["endpoint = first"; raw], 'secret.conf');
+    assert_error(@() read_conf('secret.conf'), 'read_conf:DuplicateKey', ...
+        ["file=secret.conf", "line=2", "key=endpoint, content=" + raw]);
     for param = ["sig", "SIGNATURE", "x-amz-signature", "X_Amz_Signature", ...
             "x-amz-credential", "api-key", "apikey", "AcCeSs_KeY", "key", "K-E-Y", "x-goog-signature"]
         raw = "endpoint = HTTPS://fixture-identity@example.test/path?view=full&" + param + "=fixture-signature";
@@ -200,154 +204,67 @@ function test_config()
 end
 
 function test_postprocess_config(root)
-    % 校验公开后处理入口。0 天只运行入口及初始化，测试不读取模型数据。
-    addpath(fullfile(root, 'Post_fvcom'), fullfile(root, 'Exfunctions', 'cprintf'));
+    % 参数 root 为仓库路径。无返回值，配置读取偏离预期时抛出异常。
+    % 运行 0 天，仅检查配置和初始化，不读取模型数据或生成权重。
     originalWarning = warning;
     restoreWarning = onCleanup(@() warning(originalWarning)); %#ok<NASGU>
+    warning('on');
     fixture = fullfile(root, 'Tests', 'fixtures', 'post-fvcom.conf');
     base = readlines(fixture);
+    codeDir = fullfile(pwd, 'fvcom-install', 'Post_fvcom');
+    configDir = fullfile(pwd, 'fvcom-install', 'Configurefiles');
+    mkdir(codeDir);
+    mkdir(configDir);
+    copyfile(fullfile(root, 'Post_fvcom', 'Postprocess_fvcom.m'), codeDir);
+    writelines([base; "Depth_std = [0 10]"; "Level_sgm = 1"], fullfile(configDir, 'Post_fvcom.conf'));
+    addpath(codeDir, fullfile(root, 'Exfunctions', 'cprintf'));
     file = 'post-fvcom.conf';
     run = @() Postprocess_fvcom(file, 'hourly', 20260101, 0);
-    weightRow = find(startsWith(base, "WeightFile_Siqi_ESMF ="));
-    writelines(base, file);
-    assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-        ["file=" + file, "line=" + weightRow, "key=WeightFile_Siqi_ESMF", "权重文件不存在"]);
-    mkdir('existing-directory');
-    lines = base;
-    lines(weightRow) = "WeightFile_Siqi_ESMF = existing-directory";
-    writelines(lines, file);
-    assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-        ["line=" + weightRow, "key=WeightFile_Siqi_ESMF", "不是文件"]);
-    Weight_2d = struct(); %#ok<NASGU>
-    save('esmf.mat', 'Weight_2d');
-    % 复用 MAT 权重时，网格和 NetCDF 权重都可以还未生成。
     writelines([base; "PostprocessDir = output"], file);
+    printed = evalc('run()');
+    assert(contains(printed, '[0,10;20,30]'));
+
+    % 原检查允许额外字段和数值开关，只拒绝低于 3 的协议版本。
+    lines = replace(base, 'Switch_make_weight = .FALSE.', 'Switch_make_weight = 1');
+    writelines([lines; "Unrecognized = extra"], file);
     run();
-    raw = "Unrecognized = https://fixture-user:fixture-password@host?token=fixture-secret";
-    writelines([base; raw], file);
-    assert_error(run, 'Postprocess_fvcom:UnknownConfigKey', ...
-        ["file=" + file, "line=" + (numel(base) + 1), "key=Unrecognized, content=" + raw]);
+    writelines(replace(base, 'VERSION_conf = 3.0', 'VERSION_conf = 2'), file);
+    assert_error(run, '', ["VERSION_conf must >= 3", "VERSION_conf = 2"]);
 
-    for field = ["GridFile_fvcom", "GridFile_wrf", "WeightFile_Siqi_ESMF", "ESMF_NCweightfile"]
-        row = find(startsWith(base, field + " ="));
-        for invalid = ["", '""', '[]', '[one, two]', '123', '.TRUE.']
-            lines = base;
-            lines(row) = field + " = " + invalid;
-            writelines(lines, file);
-            assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-                ["file=" + file, "line=" + row, "key=" + field, "content=" + field + " = " + invalid]);
-        end
-    end
-
-    generated = replace(base, 'Switch_make_weight = .FALSE.', 'Switch_make_weight = .TRUE.');
-    writelines("fixture", 'parent-file');
-    for field = ["GridFile_fvcom", "GridFile_wrf", "WeightFile_Siqi_ESMF", "ESMF_NCweightfile"]
-        row = find(startsWith(base, field + " ="));
-        lines = generated;
-        lines(row) = field + " = existing-directory";
-        writelines(lines, file);
-        assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-            ["line=" + row, "key=" + field, "输出文件路径"]);
-        lines(row) = field + " = parent-file/child/weights.nc";
-        writelines(lines, file);
-        assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-            ["line=" + row, "key=" + field, "上级路径无效"]);
-        generated(row) = field + " = new-output/child/" + extractAfter(base(row), " = ");
-    end
-    writelines(generated, file);
-    run();
-    assert(~isfolder('new-output'));
-
-    fvcomRow = find(startsWith(generated, "GridFile_fvcom ="));
-    wrfRow = find(startsWith(generated, "GridFile_wrf ="));
-    fvcomPath = extractAfter(generated(fvcomRow), " = ");
-    equivalentPath = fullfile(string(pwd), 'existing-directory', '..', fvcomPath);
-    for duplicatePath = [fvcomPath, equivalentPath]
-        lines = generated;
-        lines(wrfRow) = "GridFile_wrf = " + duplicatePath;
-        writelines(lines, file);
-        assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-            ["file=" + file, "line=" + wrfRow, "key=GridFile_wrf", "Siqi_ESMF 输出网格与权重文件路径不得重复"]);
-    end
-    assert(~isfolder('new-output'));
-
-    % 用已有夹具独立判断测试卷是否接受大小写别名。
-    insensitive = isfile('PARENT-FILE');
-    caseOnlyPaths = [fullfile("new-output", "child", "FVCOM.NC"), upper(fvcomPath)];
-    for caseOnlyPath = caseOnlyPaths
-        lines = generated;
-        lines(wrfRow) = "GridFile_wrf = " + caseOnlyPath;
-        writelines(lines, file);
-        if insensitive
-            assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-                ["line=" + wrfRow, "key=GridFile_wrf", "Siqi_ESMF 输出网格与权重文件路径不得重复"]);
-        else
-            run();
-        end
-    end
-    assert(~isfolder('new-output') && ~isfolder('NEW-OUTPUT'));
-
-    writelines("fixture", 'existing-grid.nc');
-    lines = generated;
-    lines(fvcomRow) = "GridFile_fvcom = existing-grid.nc";
-    lines(wrfRow) = "GridFile_wrf = EXISTING-GRID.NC";
-    writelines(lines, file);
-    if insensitive
-        assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-            ["line=" + wrfRow, "key=GridFile_wrf", "Siqi_ESMF 输出网格与权重文件路径不得重复"]);
-    else
-        run();
-    end
-
-    avg = find(startsWith(base, "Avg_depth ="));
-    for invalid = ["", "[]", "[0 10 20]", "[0 Inf]", "[0 NaN]", "[10 0]", "[-1 10]", "[a b]"]
-        lines = base;
-        lines(avg) = "Avg_depth = " + invalid;
-        writelines(lines, file);
-        assert_error(run, 'Postprocess_fvcom:InvalidConfig', ...
-            ["line=" + avg, "key=Avg_depth", "content=Avg_depth = " + invalid]);
-    end
-
-    % A disabled output layer can omit its level values and both legacy mask fields.
-    layers = ["Depth_std", "Level_sgm", "Avg_depth"];
-    layerSwitches = ["Switch_out_std_level", "Switch_out_sgm_level", "Switch_out_avg_level"];
-    for i = 1:numel(layers)
-        lines = base(~startsWith(base, layers(i) + " ="));
-        row = find(startsWith(lines, layerSwitches(i) + " ="));
-        lines(row) = layerSwitches(i) + " = .FALSE.";
-        writelines([lines; "# Optional mask paths are omitted."], file);
-        if i ~= 3
-            run();
-        else
-            writelines(replace(lines, 'Switch_zeta = .FALSE.', 'Switch_zeta = .TRUE.'), file);
-            run();
-        end
-    end
-
-    esmfFields = ["GridFile_fvcom", "GridFile_wrf", "WeightFile_Siqi_ESMF", "ESMF_exe", ...
-        "ESMF_NCweightfile", "ESMF_MKFILE", "ESMF_RegridMethod", "ESMF_ExtrapMethod"];
+    % 复用 ESMF 权重和关闭外插仍使用默认模板的必填字段。
+    esmfFields = ["GridFile_fvcom", "GridFile_wrf", "WeightFile_Siqi_ESMF", "ESMF_NCweightfile", ...
+        "ESMF_exe", "ESMF_MKFILE", "ESMF_RegridMethod", "ESMF_ExtrapMethod"];
     for key = esmfFields
         writelines(base(~startsWith(base, key + " =")), file);
-        assert_error(run, 'read_conf:MissingKey', ["line=EOF", "key=" + key, "content=<missing>"]);
+        assert_error(run, '', [key, "is not definied", file]);
     end
-    esmfRows = false(size(base));
-    for key = esmfFields
-        esmfRows = esmfRows | startsWith(base, key + " =");
-    end
-    lines = replace(base(~esmfRows), 'Method_interpn = Siqi_ESMF', 'Method_interpn = Siqi_interp');
-    weight = find(startsWith(lines, "# WeightFile_Siqi_interp ="));
-    writelines(lines, file);
-    assert_error(run, 'read_conf:MissingKey', ["line=EOF", "key=WeightFile_Siqi_interp", "content=<missing>"]);
-    lines(weight) = "WeightFile_Siqi_interp =";
-    writelines(lines, file);
-    assert_error(run, 'Postprocess_fvcom:InvalidConfig', ["line=" + weight, "key=WeightFile_Siqi_interp"]);
-    lines(weight) = "WeightFile_Siqi_interp = fixture-weights.mat";
-    writelines(lines, file);
-    assert_error(run, 'Postprocess_fvcom:InvalidConfig', ["line=" + weight, "权重文件不存在"]);
-    save('fixture-weights.mat', 'Weight_2d');
+    lines = replace(base, 'Method_interpn = Siqi_ESMF', 'Method_interpn = Siqi_interp');
+    lines = lines(~startsWith(lines, esmfFields + " ="));
+    writelines([lines; "WeightFile_Siqi_interp = fixture-weights.mat"], file);
     run();
-    lines = replace(lines, 'Switch_make_weight = .FALSE.', 'Switch_make_weight = .TRUE.');
-    lines(weight) = "WeightFile_Siqi_interp = new-output/fixture-weights.mat";
+
+    % 输出路径由写文件步骤处理，入口不要求权重文件存在或输出路径互异。
+    lines = replace(base, 'Switch_make_weight = .FALSE.', 'Switch_make_weight = .TRUE.');
+    lines(startsWith(lines, "GridFile_fvcom =")) = "GridFile_fvcom = new-output/grid.nc";
+    lines(startsWith(lines, "GridFile_wrf =")) = "GridFile_wrf = ./new-output/grid.nc";
+    writelines(lines, file);
+    run();
+    assert(~isfolder('new-output'));
+
+    % 层深度和侵蚀参数按默认模板的可选列表检查。
+    for key = ["WeightFile_vertical", "MaskVerticalmatFile", "ErosionFile", "Erosion_num", "Erosion_judge"]
+        writelines(base(~startsWith(base, key + " =")), file);
+        assert_error(run, '', [key, "is not definied", file]);
+    end
+    lines = base(~startsWith(base, "Avg_depth ="));
+    writelines(lines, file);
+    assert_error(run, 'MATLAB:nonExistentField', "Avg_depth");
+    lines = replace(lines, 'Switch_out_avg_level = .TRUE.', 'Switch_out_avg_level = .FALSE.');
+    writelines(replace(lines, 'Switch_zeta = .FALSE.', 'Switch_zeta = .TRUE.'), file);
+    run();
+
+    lines = base;
+    lines(startsWith(lines, "Avg_depth =")) = "Avg_depth = [30 20]";
     writelines(lines, file);
     run();
 end
@@ -371,7 +288,7 @@ function test_progress()
 end
 
 function test_manifest()
-    % Explicit file selection must take precedence over the working-directory default.
+    % 无参数和返回值。安装清单选择优先级或打包校验器诊断偏离预期时抛出异常。
     writelines('{', 'INSTALL.json');
     try
         ST_Mbaysalt('add', 'chosen-missing.json');
@@ -386,42 +303,42 @@ function test_manifest()
     config = rmfield(config, 'x__comments');
     missing = rmfield(config, 'down');
     writelines(jsonencode(missing), 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:MissingManifestField', ...
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:MissingManifestField', ...
         ["file=invalid.json", "line=1", "key=$.down"]);
 
     missing = config;
-    missing.packages.download.t_tide = rmfield(missing.packages.download.t_tide, 'MANUAL');
+    missing.packages.download.t_tide = rmfield(missing.packages.download.t_tide, 'LOCALFILE');
     writelines(jsonencode(missing, 'PrettyPrint', true), 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:MissingManifestField', ...
-        ["file=invalid.json", "key=$.packages.download.t_tide.MANUAL"]);
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:MissingManifestField', ...
+        ["file=invalid.json", "key=$.packages.download.t_tide.LOCALFILE"]);
 
     unknown = config;
     unknown.packages.gitclone.matFVCOM.extra = 'unrecognized-value';
     writelines(jsonencode(unknown, 'PrettyPrint', true), 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:UnknownManifestField', ...
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:UnknownManifestField', ...
         ["key=$.packages.gitclone.matFVCOM.extra", '"extra": "unrecognized-value"']);
 
     raw = '    "password": "fixture-value"';
     writelines(["{"; '  "git": {'; '    "password": "first",'; raw; "  }"; "}"], 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:DuplicateManifestField', ...
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:DuplicateManifestField', ...
         ["line=4", "首次出现行号=3", "key=$.git.password, content=" + raw]);
 
     raw = '    "Client-Secret": "fixture-value"';
     writelines(["{"; '  "git": {'; raw; "  }"; "}"], 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:UnknownManifestField', ...
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:UnknownManifestField', ...
         ["line=3", "key=$.git.Client-Secret, content=" + raw]);
 
     raw = '  "git": {"password": ???}';
     writelines(["{"; raw; "}"], 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:InvalidManifestJSON', ...
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:InvalidManifestJSON', ...
         ["line=2", "key=$.git.password, content=" + raw]);
     raw = '  "git": {"pass\u0077ord": "fixture-secret", "method": ???}';
     writelines(["{"; raw; "}"], 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:InvalidManifestJSON', ...
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:InvalidManifestJSON', ...
         ["line=2", "key=$.git.method, content=" + raw]);
 
     writelines(["{"; '  "git": {'; '    "method":'; '       ???'; '  }'; '}'], 'invalid.json');
-    assert_error(@() ST_Mbaysalt('noclone', 'invalid.json'), 'Mbaysalt:InvalidManifestJSON', ...
+    assert_error(@() load_install_manifest('invalid.json'), 'Mbaysalt:InvalidManifestJSON', ...
         ["file=invalid.json", "line=4", "key=$.git.method", "content=       ???"]);
 
 end
@@ -528,20 +445,23 @@ function test_clone(root)
     cd('installer');
     back = onCleanup(@() cd(here)); %#ok<NASGU>
     copyfile(fullfile(root, 'ST_Mbaysalt.m'), pwd);
-    mkdir('Infunctions');
-    copyfile(fullfile(root, 'Infunctions', 'load_install_manifest.m'), 'Infunctions');
     mkdir('private');
-    writelines(["function yes = ispref(varargin)"; "yes = ~isfile('no-init-pref.flag');"; "end"], fullfile('private','ispref.m'));
+    writelines(["function yes = ispref(group, name)"; ...
+        "yes = strcmp(group, 'Mbaysalt') && strcmp(name, 'init') && ~isfile('no-init-pref.flag');"; ...
+        "end"], fullfile('private','ispref.m'));
     writelines(["function s = getpref(varargin)"; "s = 'DONE';"; "end"], fullfile('private','getpref.m'));
-    for name = ["setpref", "rmpref"]
-        writelines(["function " + name + "(varargin)"; "error('test:UnexpectedPreferenceWrite', 'Unexpected preference change.');"; ...
-            "end"], fullfile('private', name + ".m"));
-    end
+    writelines(["function setpref(group, name, value)"; ...
+        "assert(strcmp(group, 'Mbaysalt') && strcmp(name, 'init') && strcmp(value, 'DONE'));"; ...
+        "delete('no-init-pref.flag');"; "end"], fullfile('private','setpref.m'));
+    writelines(["function rmpref(varargin)"; "error('test:UnexpectedPreferenceWrite', 'Unexpected preference removal.');"; ...
+        "end"], fullfile('private','rmpref.m'));
     mkdir('helpers');
     fixtureURL = 'https://fixture.invalid/team/repo';
+    authenticatedURL = strrep(fixtureURL, 'https://', 'https://fixture-user:synthetic%40value@');
     helper = fullfile(pwd,'helpers','git-remote-https');
     writelines(["#!/bin/sh"; ...
-        "test ""$2"" = 'https://fixture-user:synthetic%40value@fixture.invalid/team/repo' || exit 3"; ...
+        "test ""$2"" = '" + authenticatedURL + "' || exit 3"; ...
+        "printf '%s\n' 'fixture transport invoked' >&2"; ...
         "exec git remote-ext ""$1"" ""git-upload-pack $MBAYSALT_TEST_SEED"""], helper);
     assert(fileattrib(helper,'+x','u'));
     assert(system('git init --bare -q -b fixture seed') == 0);
@@ -556,6 +476,7 @@ function test_clone(root)
     setenv('GIT_CONFIG_NOSYSTEM','1');
     cfg = jsondecode(fileread(fullfile(root, 'Tests', 'fixtures', 'install-test-dependencies.json')));
     cfg = rmfield(cfg, 'x__comments');
+    cfg.local_note = 'Local installation settings';
     cfg.git = struct('method', 'cmd', 'path', '', 'mirror', '', 'username', 'fixture-user', 'password', 'synthetic@value');
     for field = fieldnames(cfg.improve).'
         cfg.improve.(field{1}) = false;
@@ -577,26 +498,52 @@ function test_clone(root)
     writelines('{','INSTALL.json');
     rehash;
     printed = evalc("ST_Mbaysalt('add', fullfile(pwd,'selected.json'))");
-    assert(contains(printed, 'git clone') && contains(printed, fixtureURL));
-    assert(~contains(printed, 'synthetic') && ~contains(printed, 'fixture-user'));
+    expectedCommand = sprintf('git clone -b "fixture" --depth 1 -- "%s" "%s"', authenticatedURL, fullfile(pwd, checkout));
+    assert(contains(printed, 'Cloning matFVCOM toolbox') && contains(printed, expectedCommand));
+    assert(contains(printed, 'fixture transport invoked'));
     [status, origin] = system('git -C "new checkout" config --local --get remote.origin.url');
     assert(status == 0 && strcmp(strtrim(origin),fixtureURL));
     assert(~contains(fileread(fullfile(checkout,'.git','config')), 'synthetic'));
 
+    missingCredentials = cfg;
+    missingCredentials.git = rmfield(cfg.git, 'password');
+    writelines(jsonencode(missingCredentials), 'missing-credentials.json');
+    assert_error(@() ST_Mbaysalt('add', 'missing-credentials.json'), 'MATLAB:nonExistentField', "password");
+
     % The destination now exists, so the repeated clone warns and continues.
     lastwarn('');
-    ST_Mbaysalt('add', fullfile(pwd,'selected.json'));
+    printed = evalc("ST_Mbaysalt('add', fullfile(pwd,'selected.json'))");
+    assert(contains(printed, expectedCommand));
     [~, id] = lastwarn;
     assert(strcmp(id, 'Mbaysalt:CloneFailed'));
+
+    missingCheck = cfg;
+    missingCheck.packages.gitclone.matFVCOM = rmfield(pkg, 'CHECK');
+    missingCheck.packages.gitclone.matFVCOM.SETPATH = false;
+    writelines(jsonencode(missingCheck), 'missing-check.json');
+    assert_error(@() ST_Mbaysalt('add', 'missing-check.json'), 'MATLAB:nonExistentField', "CHECK");
+
+    missingCheck.packages.gitclone.matFVCOM.INSTALL = false;
+    missingCheck.packages.download.t_tide = rmfield(cfg.packages.download.t_tide, 'CHECK');
+    writelines(jsonencode(missingCheck), 'missing-check.json');
+    assert_error(@() ST_Mbaysalt('add', 'missing-check.json'), 'MATLAB:nonExistentField', "CHECK");
 
     % Without an explicit argument the working directory wins, then the packaged default.
     mkdir('working-modules');
     cfg.git.path = fullfile(pwd, 'must-not-prepend');
     systemPath = getenv('PATH');
     cfg.packages.modules.PATH = {'working-modules'};
+    cfg.improve.t_tide = true;
+    cfg.packages.download.t_tide.PATH = checkout;
+    tideFile = fullfile(checkout, 't_tide.m');
+    originalTide = "nameu = struct('name',nameu,'freq',fu,'tidecon',tidecon,'type',ltype);";
+    writelines(originalTide, tideFile);
     writelines(jsonencode(cfg),'INSTALL.json');
+    ST_Mbaysalt('noclone');
+    assert(strcmp(strtrim(fileread(tideFile)), originalTide));
     writelines("", 'no-init-pref.flag');
     ST_Mbaysalt('noclone');
+    assert(contains(fileread(tideFile), "'ref',z0"));
     assert(ismember(fullfile(pwd,'working-modules'), strsplit(path,pathsep)));
     delete('INSTALL.json');
     mkdir('Configurefiles');
@@ -609,7 +556,7 @@ function test_clone(root)
 
     % An invalid git.method reports its manifest line instead of warning.
     cfg.git.method = 'auto2';
-    writelines(jsonencode(cfg),'bad-method.json');
+    writelines(jsonencode(cfg, 'PrettyPrint', true), 'bad-method.json');
     try
         ST_Mbaysalt('add', fullfile(pwd,'bad-method.json'));
         error('test:ExpectedError', 'Invalid git.method accepted.');

@@ -46,7 +46,7 @@ function varargout = ST_Mbaysalt(varargin)
     %       2026-11-22:     Explicit *.json takes precedence over ./INSTALL.json,   by Christmas;
     %       2026-11-22:     CLI clone: credential-free origin, warn on failure,     by Christmas;
     %       2026-11-22:     Fixed get_git_method error paths,                       by Christmas;
-    %       2026-12-03:     Validate manifest at entry, fix BASEPATH and noclone/rm side effects;
+    %       2026-12-03:     Fixed BASEPATH and noclone/rm side effects;
     % =================================================================================================================
     % Examples:
     %       ST_Mbaysalt                             % Add all path
@@ -90,9 +90,10 @@ function varargout = ST_Mbaysalt(varargin)
 
     end
 
-    % noclone 不自动初始化，调用方可显式指定 init。
-    if ~strcmp(cmd, 'noclone')
-        init = ~ispref('Mbaysalt', 'init') || ~strcmp(getpref('Mbaysalt', 'init'), 'DONE');
+    if ispref('Mbaysalt', 'init') && strcmp(getpref('Mbaysalt', 'init'), 'DONE')
+        init = false;
+    else
+        init = true;
     end
 
     if isfile('./INSTALL.json')
@@ -116,12 +117,8 @@ function varargout = ST_Mbaysalt(varargin)
 
     clear i
 
-    % 清单须在注册任何清单路径前校验，只临时加入解析器所在目录。
-    originalPath = path;
-    restorePath = onCleanup(@() path(originalPath));
-    addpath(fullfile(PATH.basepath, 'Infunctions'));
-    Jstruct = load_install_manifest(convertStringsToChars(Jfile));
-    clear restorePath
+    Jstruct = jsondecode(fileread(Jfile));
+    Jstruct.FILEPATH = Jfile;
     Jstruct.BASEPATH = PATH.basepath;
     PATH.modules = cellstr(fullfile(PATH.basepath, string(Jstruct.packages.modules.PATH)));
     PATH.builtin = cellstr(fullfile(PATH.basepath, string(Jstruct.packages.builtin.PATH)));
@@ -800,7 +797,7 @@ function [STATUS, PATH] = install_pkgs(PATH, Jstruct, control)
     PATH.exfunctions.gitclone = [];
 
     if ~isequal(control, 'rm') && Git.TF
-        Git = get_git_method(Git); %get git是CMD还是MATLAB自带 | add .CHECK
+        Git = get_git_method(Git, Jstruct.FILEPATH);
         if ~Git.CHECK
             warning("git is not installed, functions at packages:gitclone will not be installed, please install git or set in 'INSTALL.json' and run %s again.", mfilename);
         end
@@ -832,9 +829,9 @@ function [STATUS, PATH] = install_pkgs(PATH, Jstruct, control)
 
             if pkg.INSTALL
 
-                if ~(exist(pkg.CHECK{1}, pkg.CHECK{2}) == str2double(pkg.CHECK{3})) && pkg.SETPATH % 如果不同时判断pkg.SETPATH, 当pkg.INSATLL && ~pkg.SETPATH 由于不在路径中检测不到会重复下载
+                if exist(pkg.CHECK{1}, pkg.CHECK{2}) ~= str2double(pkg.CHECK{3}) && pkg.SETPATH % 未注册路径的包无法用 exist 检测。
 
-                    if ~isempty(Git.mirror)
+                    if isfield(Git, 'mirror') && ~isempty(Git.mirror)
                         pkg_url = replace(pkg.URL, 'https://github.com', del_filesep(Git.mirror)); % mirror
                     else
                         pkg_url = pkg.URL;
@@ -888,7 +885,7 @@ function [STATUS, PATH] = install_pkgs(PATH, Jstruct, control)
             addpath(genpath2(pkg_path, {'.git', '.svn', '.github'}))
         end
 
-        if ~(exist(pkg.CHECK{1}, pkg.CHECK{2}) == str2double(pkg.CHECK{3})) && pkg.INSTALL && pkg.SETPATH % 如果不同时判断pkg.SETPATH 当pkg.INSATLL && ~pkg.SETPATH 由于不在路径中检测不到会重复下载
+        if exist(pkg.CHECK{1}, pkg.CHECK{2}) ~= str2double(pkg.CHECK{3}) && pkg.INSTALL && pkg.SETPATH
             pkg_localfile = fullfile(PATH.basepath, pkg.LOCALFILE);
 
             if ~(exist(pkg_localfile, 'file') == 2) % No cache will download.
@@ -1091,7 +1088,7 @@ end
 
 function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
     % Clone pkg into pkg_path; a CLI clone with credentials resets origin to the credential-free URL.
-    % Returns the native clone handle or empty text; CLI failures warn Mbaysalt:CloneFailed.
+    % Returns the native clone handle or empty text; command failures warn Mbaysalt:CloneFailed.
     CLONE = '';
     method = Git.method;
     username = Git.username;
@@ -1108,19 +1105,17 @@ function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
 
             % Keep origin free of HTTP userinfo from either the URL or Git settings.
             origin = regexprep(pkg_url, '(?i)(https?://)[^/@?#]+@', '$1');
-            if ~isempty(username) && ~isempty(password) && ~strcmp(username, 'None') && ~strcmp(password, 'None')
+            if ~strcmp(username, 'None') && ~strcmp(password, 'None')
                 % https://blog.csdn.net/qq_45859054/article/details/108036754
                 username = strrep(char(java.net.URLEncoder.encode(username, 'UTF-8')), '+', '%20');
                 password = strrep(char(java.net.URLEncoder.encode(password, 'UTF-8')), '+', '%20');
                 pkg_url = replace(origin, '://', sprintf('://%s:%s@', username, password));
             end
 
-            txt = sprintf('git clone -b "%s" --depth %d -- "%s" "%s"', Branch, Depth, origin, pkg_path);
+            txt = sprintf('git clone -b "%s" --depth %d -- "%s" "%s"', Branch, Depth, pkg_url, pkg_path);
             disp(txt)
-            command = sprintf('git clone -b "%s" --depth %d -- "%s" "%s"', Branch, Depth, pkg_url, pkg_path);
             % Git saves the clone URL as origin; a successful clone replaces it with the credential-free URL.
-            [status, ~] = system(command);
-            if status ~= 0
+            if system(txt) ~= 0
                 warning('Mbaysalt:CloneFailed', 'Git clone failed for %s.', origin);
             elseif ~strcmp(pkg_url, origin) && system(sprintf('git -C "%s" remote set-url origin "%s"', pkg_path, origin)) ~= 0
                 warning('Mbaysalt:OriginNotCleaned', 'Could not remove credentials from origin in %s.', pkg_path);
@@ -1143,13 +1138,35 @@ function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
 
 end
 
-function Git = get_git_method(Git)
-    % 配置已校验。解析实际 Git 实现并返回带 CHECK 可用标志的 Git 设置。
+function Git = get_git_method(Git, Jfile)
+    % Git 为清单中的 Git 设置，Jfile 为清单路径。返回实际 Git 方法及可用标志 CHECK。
+    % 方法无效或当前 MATLAB 版本不支持所选方法时，抛出包含配置位置的错误。
+    hasMethod = isfield(Git, 'method') && ischar(Git.method);
+    validMethod = hasMethod && any(strcmpi(Git.method, {'AUTO', 'CMD', 'MATLAB'}));
+    unsupported = validMethod && strcmpi(Git.method, 'MATLAB') && isMATLABReleaseOlderThan("R2023b");
+    if ~validMethod || unsupported
+        lines = splitlines(string(fileread(Jfile)));
+        line = find(contains(lines, '"method"'), 1);
+        location = 'EOF';
+        if ~isempty(line)
+            location = num2str(line);
+        end
+        if unsupported
+            error('Mbaysalt:InvalidGitMethod', '%s line %s: native Git requires MATLAB R2023b or newer. Use AUTO or CMD.', ...
+                Jfile, location);
+        end
+        method = '<missing or non-text>';
+        if hasMethod
+            method = Git.method;
+        end
+        error('Mbaysalt:InvalidGitMethod', '%s line %s: invalid git.method "%s". Use AUTO, CMD or MATLAB.', ...
+            Jfile, location, method);
+    end
 
     switch lower(Git.method)
         case {'cmd'}
 
-            if ~isempty(Git.path)
+            if isfield(Git, 'path') && ~isempty(Git.path) && ischar(Git.path)
                 setenv('PATH', [Git.path, pathsep, getenv('PATH')]);
             end
 

@@ -19,6 +19,17 @@ function test_install_manifest(assertError)
 
     fixture = fullfile(fileparts(mfilename('fullpath')), 'fixtures', 'build-python-package.json');
     config = load_install_manifest(fixture);
+    assert(isequal(config.supplement, struct()));
+    assert(isempty(config.git.path) && isempty(config.git.mirror));
+    metadata = config.packages.download.mexcdf;
+    assert(isempty(metadata.INDEX) && isempty(metadata.MANUAL) && isempty(metadata.MATHWORKS));
+    assert(isempty(metadata.SVN) && isempty(metadata.URL_1) && isequal(metadata.CHECK_1, {}));
+
+    invalid = config;
+    invalid.packages.download.mexcdf.MANUAL = false;
+    writelines(jsonencode(invalid, 'PrettyPrint', true), 'optional-type.json');
+    assertError(@() load_install_manifest('optional-type.json'), 'Mbaysalt:InvalidManifestField', ...
+        ["key=$.packages.download.mexcdf.MANUAL", '"MANUAL": false'], false);
     for group = {'gitclone', 'download'}
         groupName = group{1};
         names = fieldnames(config.packages.(groupName));

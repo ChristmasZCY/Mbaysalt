@@ -1,329 +1,69 @@
 {
   "packages": {
     "gitclone": {
-      "matFigure": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/matFigure", "URL": "",
-        "CHECK": ["mf_save.m", "file", "2"], "DEPTH": 1, "BRANCH": "main"
-      },
-      "matFVCOM": {
-        "INSTALL": false, "SETPATH": true,
-        "PATH": "Exfunctions/matFVCOM", "URL": "",
-        "CHECK": ["f_load_grid.m", "file", "2"], "DEPTH": 1, "BRANCH": "main"
-      },
-      "matNC": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/matNC", "URL": "",
-        "CHECK": ["nc_close.m", "file", "2"], "DEPTH": 1, "BRANCH": "main"
-      },
-      "matWRF": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/matWRF", "URL": "",
-        "CHECK": ["load_constants.m", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "HYCOM2FVCOM": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/HYCOM2FVCOM", "URL": "",
-        "CHECK": ["hycom2fvcom_iniTS_create.m", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "WRF2FVCOM": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/WRF2FVCOM", "URL": "",
-        "CHECK": ["wrf2fvcom.f90", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "OceanData": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/OceanData", "URL": "",
-        "CHECK": ["UHSLC_info.m", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "FVCOM_NML": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/FVCOM_NML", "URL": "",
-        "CHECK": ["FVCOM_NML", "dir", "7"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "Course": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/Course", "URL": "",
-        "CHECK": ["Course", "dir", "7"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "nctoolbox": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/nctoolbox", "URL": "",
-        "CHECK": ["ncload.m", "file", "2"], "DEPTH": 1, "BRANCH": "master"
-      },
-      "cdt": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/cdt", "URL": "",
-        "CHECK": ["ncdateread.m", "file", "2"], "DEPTH": 1, "BRANCH": "master"
-      },
-      "vtkToolbox": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/vtkToolbox", "URL": "",
-        "CHECK": ["vtkRead.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "TMDToolbox_v2_5": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/TMDToolbox_v2_5", "URL": "",
-        "CHECK": ["TMD.m", "file", "2"], "DEPTH": 1, "BRANCH": "master"
-      },
-      "TMDToolbox_v3_0": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/TMDToolbox_v3_0", "URL": "",
-        "CHECK": ["TPXO9_atlas_v5_to_NetCDF.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "kmz2struct": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/kmz2struct", "URL": "",
-        "CHECK": ["kmz2struct.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "inpolygons_pkg": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/inpolygons-pkg", "URL": "",
-        "CHECK": ["inpolygons.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "JSONLab": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/JSONLab", "URL": "",
-        "CHECK": ["loadjson.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "OceanMesh2D": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/OceanMesh2D", "URL": "",
-        "CHECK": ["setup_oceanmesh2d.m", "file", "2"], "DEPTH": 0, "BRANCH": "Projection"
-      },
-      "ann_wrapper": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/ann_wrapper", "URL": "",
-        "CHECK": ["ann_class_compile.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "ZoomPlot": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/ZoomPlot", "URL": "",
-        "CHECK": ["BaseZoom.m", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "htool": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/htool", "URL": "",
-        "CHECK": ["hscan", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "export_fig": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/export_fig", "URL": "",
-        "CHECK": ["export_fig.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "plot_google_map": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/plot_google_map", "URL": "",
-        "CHECK": ["plot_google_map.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "genpath2": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/genpath2", "URL": "",
-        "CHECK": ["genpath2.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "irfu_matlab": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/irfu-matlab", "URL": "",
-        "CHECK": ["irf_cdf_read.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "WW3_tools": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/WW3-tools", "URL": "",
-        "CHECK": ["WW3_mesh_write.m", "file", "2"], "DEPTH": 0, "BRANCH": "develop"
-      },
-      "funcsign": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/funcsign", "URL": "",
-        "CHECK": ["hs_signfunc.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "kml_toolbox": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/kml-toolbox", "URL": "",
-        "CHECK": ["kml.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "MATLAB_PLOT_CHEAT_SHEET": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/MATLAB-PLOT-CHEAT-SHEET", "URL": "",
-        "CHECK": ["MATLAB_cheat_sheet.m", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "matlabPlotCheatsheet": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/matlabPlotCheatsheet", "URL": "",
-        "CHECK": ["matlab_plot_cheatsheet.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "visualization_cheat_sheet": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/visualization-cheat-sheet", "URL": "",
-        "CHECK": ["SECURITY.md", "file", "2"], "DEPTH": 0, "BRANCH": "main"
-      },
-      "googleearthtoolbox": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/googleearthtoolbox", "URL": "",
-        "CHECK": ["ge_point.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "mitgcm_toolbox": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/mitgcm_toolbox", "URL": "",
-        "CHECK": ["calc_oxygen_sat.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "ParforProgMon": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/ParforProgMon", "URL": "",
-        "CHECK": ["ParforProgressbar.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "ocean_data_tools": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/ocean_data_tools", "URL": "",
-        "CHECK": ["argo_build.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "gcmfaces": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/gcmfaces", "URL": "",
-        "CHECK": ["gcmfaces_global.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "RPSstuff": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/RPSstuff", "URL": "",
-        "CHECK": ["tri_pcolor.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "kriging": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/kriging", "URL": "",
-        "CHECK": ["kriging.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "variogramfit": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/variogramfit", "URL": "",
-        "CHECK": ["variogramfit.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "topotoolbox": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/topotoolbox", "URL": "",
-        "CHECK": ["mappingapp.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "MESH2D": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/MESH2D", "URL": "",
-        "CHECK": ["tridemo.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "ipi4d": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/ipi4d", "URL": "",
-        "CHECK": ["tsearch.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "inpoly": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/inpoly", "URL": "",
-        "CHECK": ["inpoly2.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "FVCOMToolbox_v2": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/FVCOMToolbox_v2", "URL": "",
-        "CHECK": ["gen_unstructured_mesh.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "matlab_schemer": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/matlab-schemer", "URL": "",
-        "CHECK": ["schemer_export.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "freezeColors": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/freezeColors", "URL": "",
-        "CHECK": ["freezeColors.m", "file", "2"], "DEPTH": 0, "BRANCH": "master"
-      },
-      "yaml": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/yaml", "URL": "",
-        "CHECK": ["yaml", "dir", "7"], "DEPTH": 0, "BRANCH": "master"
-      }
+      "matFigure": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/matFigure"},
+      "matFVCOM": {"INSTALL": false, "SETPATH": true, "PATH": "Exfunctions/matFVCOM"},
+      "matNC": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/matNC"},
+      "matWRF": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/matWRF"},
+      "HYCOM2FVCOM": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/HYCOM2FVCOM"},
+      "WRF2FVCOM": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/WRF2FVCOM"},
+      "OceanData": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/OceanData"},
+      "FVCOM_NML": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/FVCOM_NML"},
+      "Course": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/Course"},
+      "nctoolbox": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/nctoolbox"},
+      "cdt": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/cdt"},
+      "vtkToolbox": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/vtkToolbox"},
+      "TMDToolbox_v2_5": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/TMDToolbox_v2_5"},
+      "TMDToolbox_v3_0": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/TMDToolbox_v3_0"},
+      "kmz2struct": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/kmz2struct"},
+      "inpolygons_pkg": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/inpolygons-pkg"},
+      "JSONLab": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/JSONLab"},
+      "OceanMesh2D": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/OceanMesh2D"},
+      "ann_wrapper": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/ann_wrapper"},
+      "ZoomPlot": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/ZoomPlot"},
+      "htool": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/htool"},
+      "export_fig": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/export_fig"},
+      "plot_google_map": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/plot_google_map"},
+      "genpath2": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/genpath2"},
+      "irfu_matlab": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/irfu-matlab"},
+      "WW3_tools": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/WW3-tools"},
+      "funcsign": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/funcsign"},
+      "kml_toolbox": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/kml-toolbox"},
+      "MATLAB_PLOT_CHEAT_SHEET": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/MATLAB-PLOT-CHEAT-SHEET"},
+      "matlabPlotCheatsheet": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/matlabPlotCheatsheet"},
+      "visualization_cheat_sheet": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/visualization-cheat-sheet"},
+      "googleearthtoolbox": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/googleearthtoolbox"},
+      "mitgcm_toolbox": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/mitgcm_toolbox"},
+      "ParforProgMon": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/ParforProgMon"},
+      "ocean_data_tools": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/ocean_data_tools"},
+      "gcmfaces": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/gcmfaces"},
+      "RPSstuff": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/RPSstuff"},
+      "kriging": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/kriging"},
+      "variogramfit": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/variogramfit"},
+      "topotoolbox": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/topotoolbox"},
+      "MESH2D": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/MESH2D"},
+      "ipi4d": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/ipi4d"},
+      "inpoly": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/inpoly"},
+      "FVCOMToolbox_v2": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/FVCOMToolbox_v2"},
+      "matlab_schemer": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/matlab-schemer"},
+      "freezeColors": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/freezeColors"},
+      "yaml": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/yaml"}
     },
     "download": {
-      "m_map": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/m_map", "URL": "",
-        "CHECK": ["m_demo.m", "file", "2"], "LOCALFILE": "Exfunctions/m_map1.4.zip", "VERSION": "1.4",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "t_tide": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/t_tide", "URL": "",
-        "CHECK": ["t_demo.m", "file", "2"], "LOCALFILE": "Exfunctions/t_tide_v1.5beta.zip", "VERSION": "v1.5beta",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "gshhs": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/gshhs/", "URL": "",
-        "CHECK": ["Exfunctions/gshhs/gshhs_c.b", "file", "2"], "LOCALFILE": "Exfunctions/gshhg-bin-2.3.7.zip", "VERSION": "2.3.7",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "etopo1": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/etopo1/", "URL": "",
-        "CHECK": ["Exfunctions/etopo1/etopo1_ice_g_i2.bin", "file", "2"], "LOCALFILE": "Exfunctions/etopo1_ice_g_i2.zip", "VERSION": "1.0",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "ETOPO1_Bed_g_gmt4": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/etopo1/", "URL": "",
-        "CHECK": ["Exfunctions/etopo1/ETOPO1_Bed_g_gmt4.grd", "file", "2"], "LOCALFILE": "Exfunctions/ETOPO1_Bed_g_gmt4.grd.gz", "VERSION": "1.0",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "ETOPO1_Ice_g_gmt4": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/etopo1/", "URL": "",
-        "CHECK": ["Exfunctions/etopo1/ETOPO1_Ice_g_gmt4.grd", "file", "2"], "LOCALFILE": "Exfunctions/ETOPO1_Ice_g_gmt4.grd.gz", "VERSION": "1.0",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "seawater": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/seawater_ver3_3.1", "URL": "",
-        "CHECK": ["sw_info.m", "file", "2"], "LOCALFILE": "Exfunctions/seawater_ver3_3.1.zip", "VERSION": "ver3_3.1",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "GSW": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/gsw_matlab_v3_06_16", "URL": "",
-        "CHECK": ["gsw_check_functions.m", "file", "2"], "LOCALFILE": "Exfunctions/gsw_matlab_v3_06_16.zip", "VERSION": "v3_06_16",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "WindRose": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/WindRose", "URL": "",
-        "CHECK": ["WindRose.m", "file", "2"], "LOCALFILE": "Exfunctions/windrose_230215.zip", "VERSION": "230215",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "mexcdf": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/mexcdf", "URL": "",
-        "CHECK": ["nc_addvar.m", "file", "2"], "LOCALFILE": "Exfunctions/mexcdf.r4053.zip", "VERSION": "r4053",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": "",
-        "URL_1": "", "LOCALFILE_1": "Exfunctions/mexcdf-svn-r4054.zip", "VERSION_1": "r4054",
-        "SVN": "", "CHECK_1": ["netcdf.m", "file", "2"]
-      },
-      "DHIMIKE": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/DHIMatlabToolbox", "URL": "",
-        "CHECK": ["read_dfs2.m", "file", "2"], "LOCALFILE": "Exfunctions/DHIMatlabToolbox-v19.0.0-20201217.zip", "VERSION": "v19.0.0-20201217",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "dace": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/dace", "URL": "",
-        "CHECK": ["dacefit.m", "file", "2"], "LOCALFILE": "Exfunctions/dace.zip", "VERSION": "2.5",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "UTide": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/UTideCurrentVersion", "URL": "",
-        "CHECK": ["ut_reconstr.m", "file", "2"], "LOCALFILE": "Exfunctions/UTideCurrentVersion.zip", "VERSION": "1.0.0.0",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      },
-      "Mesh2d": {
-        "INSTALL": false, "SETPATH": false,
-        "PATH": "Exfunctions/Mesh2d", "URL": "",
-        "CHECK": ["mesh2d.m", "file", "2"], "LOCALFILE": "Exfunctions/Mesh2d_v24.zip", "VERSION": "v24",
-        "INDEX": "", "MANUAL": "", "MATHWORKS": ""
-      }
+      "m_map": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/m_map"},
+      "t_tide": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/t_tide"},
+      "gshhs": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/gshhs/"},
+      "etopo1": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/etopo1/"},
+      "ETOPO1_Bed_g_gmt4": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/etopo1/"},
+      "ETOPO1_Ice_g_gmt4": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/etopo1/"},
+      "seawater": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/seawater_ver3_3.1"},
+      "GSW": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/gsw_matlab_v3_06_16"},
+      "WindRose": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/WindRose"},
+      "mexcdf": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/mexcdf"},
+      "DHIMIKE": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/DHIMatlabToolbox"},
+      "dace": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/dace"},
+      "UTide": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/UTideCurrentVersion"},
+      "Mesh2d": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/Mesh2d"}
     },
     "modules": {
       "PATH": []
@@ -333,10 +73,6 @@
     }
   },
   "git": {
-    "path": "",
-    "mirror": "",
-    "username": "",
-    "password": "",
     "method": "AUTO"
   },
   "down": {
@@ -356,6 +92,5 @@
     "tmd_v2_5_parpool": false,
     "cftime": false,
     "cdt": false
-  },
-  "supplement": {}
+  }
 }

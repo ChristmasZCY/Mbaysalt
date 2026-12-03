@@ -49,7 +49,7 @@ function failed = run_case(failed, name, fun)
 end
 
 function install_test_dependencies(testDir)
-    % 从独立夹具读取已安装依赖的路径，不执行安装或初始化。
+    % 使用独立夹具加载已安装依赖，初始化由 ST_Mbaysalt 按偏好记录判断。
     % testDir 为 Tests 目录绝对路径。依赖不可用时抛出 MissingDependency。
     repoRoot = fileparts(testDir);
     testConfig = fullfile(testDir, 'fixtures', 'install-test-dependencies.json');

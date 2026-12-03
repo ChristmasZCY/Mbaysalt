@@ -39,7 +39,7 @@ function manifest = load_install_manifest(file)
     end
     manifest = jsondecode(source);
 
-    require_fields('$', {'packages', 'git', 'down', 'improve', 'supplement'}, {'@@comments'});
+    require_fields('$', {'packages', 'git', 'down', 'improve'}, {'@@comments', 'supplement'});
     if isKey(members, '$.@@comments')
         for key = members('$.@@comments')
             require_kind(['$.@@comments.', key{1}], '"');
@@ -55,7 +55,7 @@ function manifest = load_install_manifest(file)
         require_text_list([groupPath, '.PATH']);
     end
 
-    common = {'INSTALL', 'SETPATH', 'PATH', 'URL', 'CHECK'}; % 克隆和下载条目的共有必填字段。
+    common = {'INSTALL', 'SETPATH', 'PATH'}; % 安装与注册路径独立开关，取消注册也需要包路径。
     % 正式安装清单支持的包名，与 Configurefiles/INSTALL.json 对应。禁用的包也须声明。
     packageNames.gitclone = {'matFigure', 'matFVCOM', 'matNC', 'matWRF', 'HYCOM2FVCOM', ...
         'WRF2FVCOM', 'OceanData', 'FVCOM_NML', 'Course', 'nctoolbox', 'cdt', 'vtkToolbox', ...
@@ -73,39 +73,73 @@ function manifest = load_install_manifest(file)
         require_fields(groupPath, packageNames.(groupName), {});
         for name = members(groupPath)
             entryPath = [groupPath, '.', name{1}];
+            package = manifest.packages.(groupName).(name{1});
+            installKeys = {'URL', 'CHECK'}; % 实际安装时使用的来源与存在性检查。
+            defaults = struct('URL', '', 'CHECK', {{}});
+            textKeys = {'PATH', 'URL'}; % 各包共有的文本字段。
             if strcmp(groupName, 'gitclone')
-                textKeys = {'PATH', 'URL', 'BRANCH'}; % 克隆条目的字符串字段。
-                extraKeys = {'DEPTH', 'BRANCH'}; % 克隆条目特有的必填字段。
+                installKeys = [installKeys, {'DEPTH', 'BRANCH'}];
+                textKeys = [textKeys, {'BRANCH'}];
+                defaults.DEPTH = 0; % 完整 Git 历史，单位为提交数；只供禁用的条目补齐结构。
+                defaults.BRANCH = '';
             else
-                textKeys = {'PATH', 'URL', 'LOCALFILE', 'VERSION', 'INDEX', 'MANUAL', 'MATHWORKS'}; % 下载条目的字符串字段。
-                extraKeys = {'LOCALFILE', 'VERSION', 'INDEX', 'MANUAL', 'MATHWORKS'}; % 下载条目特有的必填字段。
-                if strcmp(name{1}, 'mexcdf')
-                    textKeys = [textKeys, {'URL_1', 'LOCALFILE_1', 'VERSION_1', 'SVN'}];
-                    extraKeys = [extraKeys, {'URL_1', 'LOCALFILE_1', 'VERSION_1', 'SVN', 'CHECK_1'}];
+                installKeys = [installKeys, {'LOCALFILE'}];
+                if strcmp(name{1}, 'Mesh2d')
+                    installKeys = [installKeys, {'VERSION'}]; % Mesh2d 的解压路径包含版本。
                 end
+                downloadText = {'LOCALFILE', 'VERSION', 'INDEX', 'MANUAL', 'MATHWORKS'}; % 缓存路径、版本及参考链接。
+                if strcmp(name{1}, 'mexcdf')
+                    downloadText = [downloadText, {'URL_1', 'LOCALFILE_1', 'VERSION_1', 'SVN'}]; % 备用来源资料。
+                    defaults.CHECK_1 = {};
+                end
+                for key = downloadText
+                    defaults.(key{1}) = '';
+                end
+                textKeys = [textKeys, downloadText];
             end
-            require_fields(entryPath, [common, extraKeys], {});
+            require_fields(entryPath, common, fieldnames(defaults)');
             require_kind([entryPath, '.INSTALL'], 'tf');
             require_kind([entryPath, '.SETPATH'], 'tf');
-            for key = textKeys
-                require_kind([entryPath, '.', key{1}], '"');
+            install = package.INSTALL && package.SETPATH;
+            if install
+                for key = installKeys(~ismember(installKeys, members(entryPath)))
+                    require_present([entryPath, '.', key{1}]);
+                end
             end
 
-            package = manifest.packages.(groupName).(name{1});
-            require_check([entryPath, '.CHECK'], package.CHECK);
-            if strcmp(groupName, 'gitclone')
-                require_integer([entryPath, '.DEPTH'], package.DEPTH, -1); % Git 深度：-1 与 0 代表完整历史。
-            elseif strcmp(name{1}, 'mexcdf')
-                require_check([entryPath, '.CHECK_1'], package.CHECK_1);
+            for key = textKeys
+                field = [entryPath, '.', key{1}];
+                if isKey(locations, field)
+                    require_kind(field, '"');
+                    if install && ismember(key{1}, installKeys) && isempty(strtrim(package.(key{1})))
+                        report('Mbaysalt:InvalidManifestField', field, locations(field), '启用安装时需要非空配置');
+                    end
+                end
             end
+            if isfield(package, 'CHECK')
+                require_check([entryPath, '.CHECK'], package.CHECK, ~install);
+            end
+            if isfield(package, 'DEPTH')
+                require_integer([entryPath, '.DEPTH'], package.DEPTH, -1); % Git 深度：-1 与 0 代表完整历史。
+            end
+            if isfield(package, 'CHECK_1')
+                require_check([entryPath, '.CHECK_1'], package.CHECK_1, true);
+            end
+            for key = setdiff(fieldnames(defaults)', members(entryPath), 'stable')
+                package.(key{1}) = defaults.(key{1});
+            end
+            manifest.packages.(groupName).(name{1}) = package;
         end
     end
 
-    gitKeys = {'path', 'mirror', 'username', 'password', 'method'}; % Git 运行配置的必填字段。
+    gitOverrides = {'path', 'mirror', 'username', 'password'}; % Git 路径、镜像和凭据覆盖，默认不覆盖。
     gitNotes = {'method_1', 'method_2'}; % Git 方法的可选说明字段。
-    require_fields('$.git', gitKeys, gitNotes);
+    require_fields('$.git', {'method'}, [gitOverrides, gitNotes]);
     for key = members('$.git')
         require_kind(['$.git.', key{1}], '"');
+    end
+    for key = setdiff(gitOverrides, members('$.git'), 'stable')
+        manifest.git.(key{1}) = '';
     end
     if ~any(strcmpi(manifest.git.method, {'AUTO', 'CMD', 'MATLAB'}))
         report('Mbaysalt:InvalidGitMethod', '$.git.method', locations('$.git.method'), 'git.method 应为 AUTO、CMD 或 MATLAB');
@@ -124,13 +158,17 @@ function manifest = load_install_manifest(file)
     for name = improvements
         require_kind(['$.improve.', name{1}], 'tf');
     end
-    require_fields('$.supplement', {}, {'matFVCOM', 'matFigure', 'matWRF', 'cdt'});
-    for name = members('$.supplement')
-        entryPath = ['$.supplement.', name{1}];
-        require_fields(entryPath, {'PATH_IN', 'PATH_OUT', 'FILES'}, {});
-        require_kind([entryPath, '.PATH_IN'], '"');
-        require_kind([entryPath, '.PATH_OUT'], '"');
-        require_text_list([entryPath, '.FILES']);
+    if isKey(locations, '$.supplement')
+        require_fields('$.supplement', {}, {'matFVCOM', 'matFigure', 'matWRF', 'cdt'});
+        for name = members('$.supplement')
+            entryPath = ['$.supplement.', name{1}];
+            require_fields(entryPath, {'PATH_IN', 'PATH_OUT', 'FILES'}, {});
+            require_kind([entryPath, '.PATH_IN'], '"');
+            require_kind([entryPath, '.PATH_OUT'], '"');
+            require_text_list([entryPath, '.FILES']);
+        end
+    else
+        manifest.supplement = struct();
     end
     for name = {'matFVCOM', 'matFigure', 'cdt'}
         dependency = ['$.supplement.', name{1}];
@@ -220,8 +258,11 @@ function manifest = load_install_manifest(file)
     end
 
     function require_present(field)
-        % 报告缺失字段，行号指向其所在的对象。
-        parent = field(1:find(field == '.', 1, 'last') - 1);
+        % 参数 field 为缺失字段的完整路径。无返回值，抛出 MissingManifestField 并定位最近存在的对象。
+        parent = field;
+        while ~isKey(locations, parent)
+            parent = parent(1:find(parent == '.', 1, 'last') - 1);
+        end
         report('Mbaysalt:MissingManifestField', field, locations(parent), '缺少配置字段');
     end
 
@@ -245,9 +286,13 @@ function manifest = load_install_manifest(file)
         end
     end
 
-    function require_check(field, value)
-        % CHECK 三项分别为 MATLAB exist 的目标、查询类型和预期返回码。
+    function require_check(field, value, allowEmpty)
+        % 参数 field 定位 JSON 字段；value 是校验内容；allowEmpty 允许停用或备用检查为空。
+        % 无返回值；非字符串列表或非法的 exist 目标、查询类型与返回码报 InvalidManifestField。
         require_text_list(field);
+        if allowEmpty && isempty(value)
+            return
+        end
         if numel(value) ~= 3 || isempty(value{1}) ...
                 || ~ismember(value{2}, {'var', 'builtin', 'class', 'dir', 'file'}) ...
                 || ~ismember(str2double(value{3}), [0, 1, 2, 3, 4, 5, 6, 7, 8])
@@ -273,7 +318,8 @@ function manifest = load_install_manifest(file)
     end
 
     function report(id, field, location, message)
-        % 使用出错键或记号所在的物理行，保留行首缩进与其余内容。
+        % id、field、location 和 message 为错误标识、字段、记号位置及原因。
+        % 无返回值；抛出包含字段路径和物理原行的配置异常。
         line = line_number(location(1));
         boundaries = [0, newlineEnds];
         stops = [newlines, numel(source) + 1];
