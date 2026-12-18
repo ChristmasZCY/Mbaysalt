@@ -16,8 +16,7 @@ import time
 
 import matlab
 import matlab.engine
-from christmas.commonCode import get_date, osprint
-from christmas.read_conf import read_conf
+from Alaea import get_date, local_now, osprint, read_conf, split_path
 
 
 # 1. 读取配置文件
@@ -25,13 +24,16 @@ def read_config(_config_file):
     """
     读取配置文件,并写入EndDate
     :param _config_file: 配置文件路径
-    :return: 配置文件信息
+    :return: 目录、日期、插值方法和计算开关。
+    :raises OSError: 无法读取配置或创建输出目录。
+    :raises KeyError: 运行配置缺少必填项。
+    :raises ValueError: 配置格式或日期取值不合法。
     """
     para_conf = read_conf(_config_file)
-    Control_dir = para_conf['ControlDir']
-    Input_dir = para_conf['ModelOutputDir']
-    Standard_dir = para_conf['StandardDir']
-    Postprocess_dir = para_conf['PostprocessDir']
+    Control_dir = split_path(para_conf['ControlDir'])
+    Input_dir = split_path(para_conf['ModelOutputDir'])
+    Standard_dir = split_path(para_conf['StandardDir'])
+    Postprocess_dir = split_path(para_conf['PostprocessDir'])
     StartDate = int(para_conf['StartDate'])
     DuringDate = int(para_conf['DuringDate'])
     Method_interpn = para_conf['Method_interpn']
@@ -125,13 +127,13 @@ def call_matlab(_config_file, _date, _during_date):
 
 def get_num():
     """
-    获取当前时间和num
-    :return: _date, _num
+    获取指定日期和天数，默认采用主机本地日期和七天。
+
+    :return: 日期和天数字符串组成的二元组。
+    :raises OSError: 无法获取系统时区。
     """
-    _date = get_date()
-    _num = ''
-    _num = sys.argv[2] if len(sys.argv) >1 else '7'
-    return _date, _num
+    date = get_date() if len(sys.argv) > 1 else local_now().strftime('%Y%m%d')
+    return date, sys.argv[2] if len(sys.argv) > 2 else '7'
 
 
 if __name__ == '__main__':
