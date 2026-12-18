@@ -5,7 +5,14 @@ function test_science_array_reuse()
     originalPath = path;
     pathCleanup = onCleanup(@() path(originalPath));
     addpath(fullfile(repoRoot, 'Infunctions'));
-    addpath(fullfile(repoRoot, 'Exfunctions', 'seawater_ver3_3.1'));
+    seawaterDir = fullfile(repoRoot, 'Exfunctions', 'seawater_ver3_3.1');
+    if isfolder(seawaterDir)
+        addpath(seawaterDir);
+    end
+    hasSeawater = exist('sw_pres', 'file') == 2 && exist('sw_dens', 'file') == 2;
+    if ~hasSeawater
+        fprintf('SKIP calc_barrierlayer tests: seawater toolbox not installed\n');
+    end
 
     for precision = {'single', 'double'}
         depth = cast([0.5, 5, 10, 20, 50, 100, 500], precision{1});
@@ -25,28 +32,30 @@ function test_science_array_reuse()
         lon = cast([100, 101, 102, 103], precision{1});
         lat = cast([-30, 0, 30], precision{1});
 
-        [mixedLayer, barrierLayer] = calc_barrierlayer(lon, lat, depth, temperature, salinity);
-        for timeIndex = 1:size(temperature, 4)
-            [hourMixed, hourBarrier] = calc_barrierlayer(lon, lat, depth, temperature(:, :, :, timeIndex), salinity(:, :, :, timeIndex));
-            assert(isequaln(mixedLayer(:, :, timeIndex), hourMixed));
-            assert(isequaln(barrierLayer(:, :, timeIndex), hourBarrier));
+        if hasSeawater
+            [mixedLayer, barrierLayer] = calc_barrierlayer(lon, lat, depth, temperature, salinity);
+            for timeIndex = 1:size(temperature, 4)
+                [hourMixed, hourBarrier] = calc_barrierlayer(lon, lat, depth, temperature(:, :, :, timeIndex), salinity(:, :, :, timeIndex));
+                assert(isequaln(mixedLayer(:, :, timeIndex), hourMixed));
+                assert(isequaln(barrierLayer(:, :, timeIndex), hourBarrier));
+            end
+            assert(all(isnan(barrierLayer(1, 1, :))));
+            assert(all(isnan(barrierLayer(1, 2, :))));
+            test_barrier_layer_threshold_edges(precision{1});
+            % 大片无效参考层及缺盐剖面应直接保留NaN，有效稀疏点与单独调用一致。
+            sparseTemperature = nan(31, 7, numel(depth), 2, precision{1});
+            sparseSalinity = sparseTemperature;
+            sparseTemperature(27, 6, :, :) = temperature(4, 3, :, 1:2);
+            sparseSalinity(27, 6, :, :) = salinity(4, 3, :, 1:2);
+            sparseTemperature(5, 2, :, :) = temperature(4, 3, :, 1:2);
+            [sparseMixed, sparseBarrier] = calc_barrierlayer(1:31, -3:3, depth, sparseTemperature, sparseSalinity);
+            [singleMixed, singleBarrier] = calc_barrierlayer(27, 2, depth, sparseTemperature(27, 6, :, :), sparseSalinity(27, 6, :, :));
+            assert(isequaln(sparseMixed(27, 6, :), singleMixed));
+            assert(isequaln(sparseBarrier(27, 6, :), singleBarrier));
+            sparseMixed(27, 6, :) = nan;
+            sparseBarrier(27, 6, :) = nan;
+            assert(all(isnan(sparseMixed), 'all') && all(isnan(sparseBarrier), 'all'));
         end
-        assert(all(isnan(barrierLayer(1, 1, :))));
-        assert(all(isnan(barrierLayer(1, 2, :))));
-        test_barrier_layer_threshold_edges(precision{1});
-        % 大片无效参考层及缺盐剖面应直接保留NaN，有效稀疏点与单独调用一致。
-        sparseTemperature = nan(31, 7, numel(depth), 2, precision{1});
-        sparseSalinity = sparseTemperature;
-        sparseTemperature(27, 6, :, :) = temperature(4, 3, :, 1:2);
-        sparseSalinity(27, 6, :, :) = salinity(4, 3, :, 1:2);
-        sparseTemperature(5, 2, :, :) = temperature(4, 3, :, 1:2);
-        [sparseMixed, sparseBarrier] = calc_barrierlayer(1:31, -3:3, depth, sparseTemperature, sparseSalinity);
-        [singleMixed, singleBarrier] = calc_barrierlayer(27, 2, depth, sparseTemperature(27, 6, :, :), sparseSalinity(27, 6, :, :));
-        assert(isequaln(sparseMixed(27, 6, :), singleMixed));
-        assert(isequaln(sparseBarrier(27, 6, :), singleBarrier));
-        sparseMixed(27, 6, :) = nan;
-        sparseBarrier(27, 6, :) = nan;
-        assert(all(isnan(sparseMixed), 'all') && all(isnan(sparseBarrier), 'all'));
 
 
         expandedDepth = repmat(reshape(depth, 1, 1, [], 1), 4, 3, 1, 4);

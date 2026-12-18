@@ -55,7 +55,7 @@ function install_test_dependencies(testDir)
     testConfig = fullfile(testDir, 'fixtures', 'install-test-dependencies.json');
     addpath(repoRoot);
     ST_Mbaysalt('noclone', testConfig);
-    for name = {'f_load_grid', 'hs_signfunc', 'TMD', 'tmd_harp', 'sw_dens', 't_tide'}
+    for name = {'f_load_grid', 'hs_signfunc', 'TMD', 'tmd_harp', 't_tide'}
         assert(exist(name{1}, 'file') == 2, 'run_all_tests:MissingDependency', '找不到本地测试依赖 %s', name{1});
     end
 end

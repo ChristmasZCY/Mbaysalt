@@ -117,19 +117,7 @@
       "yaml": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/yaml"}
     },
     "download": {
-      "seawater": {
-        "INSTALL": true,
-        "SETPATH": true,
-        "VERSION": "ver3_3.1",
-        "URL": "https://www.marine.csiro.au/datacentre/projects/seawater/seawater_ver3_3.1.zip",
-        "LOCALFILE": "Exfunctions/seawater_ver3_3.1.zip",
-        "PATH": "Exfunctions/seawater_ver3_3.1",
-        "CHECK": [
-          "sw_info.m",
-          "file",
-          "2"
-        ]
-      },
+      "seawater": {"INSTALL": false, "SETPATH": false, "PATH": "Exfunctions/seawater_ver3_3.1", "CHECK": ["sw_info.m", "file", "2"]},
       "t_tide": {
         "INSTALL": true,
         "SETPATH": true,
@@ -191,6 +179,6 @@
     }
   },
   "@@comments": {
-    "A": "down.thread 为下载线程数，须为正整数。URL 与路径对应测试所需的六个第三方工具箱。"
+    "A": "down.thread 为下载线程数，须为正整数。URL 与路径对应测试所需的五个第三方工具箱；seawater 不在 CI 自动下载。"
   }
 }

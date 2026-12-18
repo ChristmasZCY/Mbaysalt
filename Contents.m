@@ -544,7 +544,6 @@
 %                                           Py  -  Python scripts for toolbox
 % -----------------------------------------------------------------------------------------------------------------
 %   gluemncbig.py                               -  Glue mnc files to big mnc file
-%   Postprocess_fvcom.py                        -  Postprocess fvcom triangle data, contains daily/hourly
 %
 %
 %                                        Hidden  -  Hidden folder
