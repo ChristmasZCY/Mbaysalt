@@ -145,5 +145,15 @@ function filePath = resolve_file(requestedFile)
 end
 
 function pathValue = canonical_path(pathValue)
-    pathValue = string(java.io.File(char(pathValue)).getCanonicalPath());
+    % 输入为已有文件或目录，返回解析符号链接后的绝对路径。目标不存在时拒绝继续复制。
+    if isMATLABReleaseOlderThan("R2026b")
+        pathValue = string(java.io.File(char(pathValue)).getCanonicalPath());
+        return
+    end
+
+    resolved = resolveFilePath(pathValue, ResolveSymbolicLinks=true);
+    if ismissing(resolved)
+        error('makedepends:FileNotFound', 'Cannot resolve path: %s', pathValue);
+    end
+    pathValue = resolved;
 end

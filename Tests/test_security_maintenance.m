@@ -270,7 +270,7 @@ function test_postprocess_config(root)
 end
 
 function test_progress()
-    % Independent instances can initialize and close in either order.
+    % 无输入输出。多个实例交错更新、关闭后如有串扰或临时文件残留则断言失败。
     a = parfor_pgb(4);
     ca = onCleanup(@() a.close()); %#ok<NASGU>
     a.iterate(1);
@@ -279,6 +279,7 @@ function test_progress()
     assert(~strcmp(a.ipcfile, b.ipcfile) && isfile(a.ipcfile));
     b.iterate(1);
     clear cb
+    assert(~isfolder(fileparts(b.ipcfile)));
     a.iterate(1);
     assert(a.Nnum == 2 && a.percent == 0.5 && ~isfile(b.ipcfile));
     p = parfor_pgb(2);
@@ -435,8 +436,7 @@ function finish(before, savedPath, work)
 end
 
 function test_clone(root)
-    % Run a real Git clone against a local transport fixture (POSIX test host).
-    % The helper only accepts our synthetic authenticated URL; no network is used.
+    % 输入为仓库根目录，无返回值。用本地 Git 传输和缓存包测试安装，编码、输出或解压异常时断言失败。
     if ispc
         return
     end
@@ -457,7 +457,7 @@ function test_clone(root)
         "end"], fullfile('private','rmpref.m'));
     mkdir('helpers');
     fixtureURL = 'https://fixture.invalid/team/repo';
-    authenticatedURL = strrep(fixtureURL, 'https://', 'https://fixture-user:synthetic%40value@');
+    authenticatedURL = strrep(fixtureURL, 'https://', 'https://fixture%20%2B%E6%B5%B7:synthetic%40%3A%2F%25%7E*%23@');
     helper = fullfile(pwd,'helpers','git-remote-https');
     writelines(["#!/bin/sh"; ...
         "test ""$2"" = '" + authenticatedURL + "' || exit 3"; ...
@@ -477,7 +477,7 @@ function test_clone(root)
     cfg = jsondecode(fileread(fullfile(root, 'Tests', 'fixtures', 'install-test-dependencies.json')));
     cfg = rmfield(cfg, 'x__comments');
     cfg.local_note = 'Local installation settings';
-    cfg.git = struct('method', 'cmd', 'path', '', 'mirror', '', 'username', 'fixture-user', 'password', 'synthetic@value');
+    cfg.git = struct('method', 'cmd', 'path', '', 'mirror', '', 'username', 'fixture +海', 'password', 'synthetic@:/%~*#');
     for field = fieldnames(cfg.improve).'
         cfg.improve.(field{1}) = false;
     end
@@ -498,8 +498,9 @@ function test_clone(root)
     writelines('{','INSTALL.json');
     rehash;
     printed = evalc("ST_Mbaysalt('add', fullfile(pwd,'selected.json'))");
-    expectedCommand = sprintf('git clone -b "fixture" --depth 1 -- "%s" "%s"', authenticatedURL, fullfile(pwd, checkout));
+    expectedCommand = sprintf('git clone -b "fixture" --depth 1 -- "%s" "%s"', fixtureURL, fullfile(pwd, checkout));
     assert(contains(printed, 'Cloning matFVCOM toolbox') && contains(printed, expectedCommand));
+    assert(~contains(printed, 'synthetic') && ~contains(printed, 'fixture%20'));
     assert(contains(printed, 'fixture transport invoked'));
     [status, origin] = system('git -C "new checkout" config --local --get remote.origin.url');
     assert(status == 0 && strcmp(strtrim(origin),fixtureURL));
@@ -516,6 +517,23 @@ function test_clone(root)
     assert(contains(printed, expectedCommand));
     [~, id] = lastwarn;
     assert(strcmp(id, 'Mbaysalt:CloneFailed'));
+
+    cached = cfg;
+    cached.packages.gitclone.matFVCOM.INSTALL = false;
+    cached.packages.download.t_tide.INSTALL = true;
+    cached.packages.download.t_tide.SETPATH = true;
+    cached.packages.download.t_tide.LOCALFILE = 'cached.zip';
+    cached.packages.download.t_tide.PATH = 'unpacked';
+    cached.packages.download.t_tide.CHECK = {'fixture_cached.m', 'file', '2'};
+    writelines(jsonencode(cached), 'cached.json');
+    fclose(fopen('cached.zip', 'w'));
+    assert_error(@() ST_Mbaysalt('add', 'cached.json'), '', "cached.zip downloaded failed");
+    assert(~isfile('cached.zip'));
+    writelines("% fixture", 'fixture_cached.m');
+    zip('cached.zip', 'fixture_cached.m');
+    delete('fixture_cached.m');
+    ST_Mbaysalt('add', 'cached.json');
+    assert(isfile(fullfile('unpacked', 'fixture_cached.m')));
 
     missingCheck = cfg;
     missingCheck.packages.gitclone.matFVCOM = rmfield(pkg, 'CHECK');

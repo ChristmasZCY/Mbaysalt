@@ -41,12 +41,23 @@ classdef parfor_pgb < handle
     methods
 
         function obj = parfor_pgb(N, varargin)
-            % N is the iteration count; returns an instance or throws if its file cannot be created.
+            % 输入为迭代次数 N 和可选 LineN，返回进度条。无法独占临时目录或创建文件时抛出异常。
             varargin = read_varargin(varargin, {'LineN'}, {obj.LineN});
             obj.LineN = LineN;
             obj.N = N;
-            progressFile = java.io.File.createTempFile('parfor_pgb-', '.txt', java.io.File(tempdir));
-            obj.ipcfile = char(progressFile.getAbsolutePath());
+            % mkdir 遇到已存在的目录也返回成功，同时返回消息，不能复用该目录。
+            folder = tempname;
+            [created, message] = mkdir(folder);
+            if ~created || ~isempty(message)
+                error('parfor_pgb:CreateDirectory', 'Cannot create %s: %s', folder, message);
+            end
+            obj.ipcfile = fullfile(folder, 'parfor_pgb.txt');
+            [fid, message] = fopen(obj.ipcfile, 'w');
+            if fid == -1
+                rmdir(folder);
+                error('parfor_pgb:CreateFile', 'Cannot create %s: %s', obj.ipcfile, message);
+            end
+            fclose(fid);
             disp(['[>', repmat(' ', 1, obj.widthBar), ']   0.0%']);
         end
 
@@ -78,7 +89,11 @@ classdef parfor_pgb < handle
         end
 
         function close(obj)
-            rmfiles(obj.ipcfile)
+            % 清理当前实例的进度文件和空目录，无返回值。目录非空时保留内容并报告错误。
+            if isfile(obj.ipcfile)
+                delete(obj.ipcfile);
+                rmdir(fileparts(obj.ipcfile));
+            end
             w = obj.widthBar;
             disp(['[', repmat('=', 1, w + 1), '] 100.0%']);
         end

@@ -790,6 +790,7 @@ function STATUS = install_irfu_matlab(Jstruct)
 end
 
 function [STATUS, PATH] = install_pkgs(PATH, Jstruct, control)
+    % 输入为路径、安装清单和操作模式，返回安装状态及模块路径。下载文件缺失或为空时抛出错误。
     % packages.gitclone --> START
     fields_gitclone = fieldnames(Jstruct.packages.gitclone)';
     Git = Jstruct.git;
@@ -894,8 +895,12 @@ function [STATUS, PATH] = install_pkgs(PATH, Jstruct, control)
                 download_urlfile(pkg_url, pkg_localfile, Jstruct.down.thread)
             end
 
-            if ~(exist(pkg_localfile, 'file') == 2) || java.io.File(pkg_localfile).length() == 0 % 如果下载为空则删除空白文件
-                rmfiles(pkg_localfile);
+            archive = dir(pkg_localfile);
+            hasArchive = isscalar(archive) && ~archive.isdir;
+            if ~hasArchive || archive.bytes == 0
+                if hasArchive
+                    delete(pkg_localfile);
+                end
                 error(['%s downloaded failed, please download it manually! \n' ...
                            'URL is %s \n', ...
                        'Then return %s !'], pkg.LOCALFILE, pkg.URL, mfilename());
@@ -1106,14 +1111,11 @@ function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
             % Keep origin free of HTTP userinfo from either the URL or Git settings.
             origin = regexprep(pkg_url, '(?i)(https?://)[^/@?#]+@', '$1');
             if ~strcmp(username, 'None') && ~strcmp(password, 'None')
-                % https://blog.csdn.net/qq_45859054/article/details/108036754
-                username = strrep(char(java.net.URLEncoder.encode(username, 'UTF-8')), '+', '%20');
-                password = strrep(char(java.net.URLEncoder.encode(password, 'UTF-8')), '+', '%20');
-                pkg_url = replace(origin, '://', sprintf('://%s:%s@', username, password));
+                pkg_url = replace(origin, '://', sprintf('://%s:%s@', encode_userinfo(username), encode_userinfo(password)));
             end
 
             txt = sprintf('git clone -b "%s" --depth %d -- "%s" "%s"', Branch, Depth, pkg_url, pkg_path);
-            disp(txt)
+            disp(strrep(txt, pkg_url, origin))
             % Git saves the clone URL as origin; a successful clone replaces it with the credential-free URL.
             if system(txt) ~= 0
                 warning('Mbaysalt:CloneFailed', 'Git clone failed for %s.', origin);
@@ -1136,6 +1138,18 @@ function CLONE = git_clone(Git, pkg_url, pkg_path, pkg)
             CLONE = gitclone(pkg_url, pkg_path, 'Depth', Depth);
     end
 
+end
+
+function encoded = encode_userinfo(value)
+    % 输入为用户名或密码，返回与旧版 URLEncoder 一致的 UTF-8 编码。编码失败时传递原始异常。
+    if isMATLABReleaseOlderThan("R2026b") && usejava("jvm")
+        encoded = strrep(char(java.net.URLEncoder.encode(value, 'UTF-8')), '+', '%20');
+        return
+    end
+
+    % URI 的 UserInfo 允许原样保留冒号和加号，分开编码时只保留旧版允许的 ASCII 字符。
+    bytes = unicode2native(value, 'UTF-8');
+    encoded = regexprep(char(bytes), '([^a-zA-Z0-9_.*-])', '%${dec2hex(double($1),2)}');
 end
 
 function Git = get_git_method(Git, Jfile)
