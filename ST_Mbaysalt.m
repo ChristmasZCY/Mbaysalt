@@ -17,8 +17,8 @@ function varargout = ST_Mbaysalt(varargin)
     % Environment:
     %       https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY, all_proxy, ALL_PROXY: read for native gitclone;
     %           https_proxy is set during the clone and restored
-    %       https_proxy, http_proxy, all_proxy: set from MATLAB web proxy preferences when downloading files
-    %           (kept for the session)
+    %       With MATLAB Web proxy enabled, downloads set http_proxy, https_proxy and
+    %           all_proxy (SOCKS5) for the session. Otherwise existing values are retained.
     %       PATH: git.path is prepended when git.method is CMD (kept for the session)
     %       GIT_SSL_NO_VERIFY: set to 1 when AUTO selects CMD on MATLAB < R2023b (kept for the session)
     %       Manifest: Configurefiles/INSTALL.json (default), overridden by ./INSTALL.json or explicit *.json argument
@@ -216,7 +216,11 @@ function Crmpath(Path)
 end
 
 function STATUS = Javaaddpath(Jstruct)
+    % 按安装清单初始化 nctoolbox，返回修补状态。无 JVM 时跳过，重试初始化的异常向上传递。
     STATUS = 0;
+    if ~usejava('jvm')
+        return
+    end
 
     if exist('setup_nctoolbox_java', 'file') == 2 && Jstruct.packages.gitclone.nctoolbox.SETPATH
         javadir = fileparts(which('setup_nctoolbox_java.m'));
@@ -996,52 +1000,30 @@ function TF = check_command(command)
 end
 
 function download_urlfile(urlin, fileOut, thread)
-    Proxy.TF = com.mathworks.mlwidgets.html.HTMLPrefs.getUseProxy;
-
-    if Proxy.TF
-        Proxy.Host = string(com.mathworks.mlwidgets.html.HTMLPrefs.getProxyHost);
-        Proxy.Port = string(com.mathworks.mlwidgets.html.HTMLPrefs.getProxyPort);
-        Proxy.LNXCMD = sprintf('export https_proxy=http://%s:%s http_proxy=http://%s:%s all_proxy=socks5://%s:%s && ', repmat([Proxy.Host, Proxy.Port], 1, 3));
-        Proxy.WINCMD = sprintf('$Env:http_proxy="http://%s:%s";$Env:https_proxy="http://%s:%s";', repmat([Proxy.Host, Proxy.Port], 1, 2));
-        Proxy.WINPWS = sprintf('set http_proxy=http://%s:%s & set https_proxy=http://%s:%s & ', repmat([Proxy.Host, Proxy.Port], 1, 2));
-        setenv('https_proxy', sprintf('http://%s:%s', Proxy.Host, Proxy.Port));
-        setenv('http_proxy', sprintf('http://%s:%s', Proxy.Host, Proxy.Port));
-        setenv('all_proxy', sprintf('socks5://%s:%s', Proxy.Host, Proxy.Port));
-    else
-        Proxy.Host = "";
-        Proxy.Port = "";
-        Proxy.LNXCMD = "";
-        Proxy.WINCMD = "";
-        Proxy.WINPWS = "";
-    end
-
-    if checkOS("WIN")
-        Proxy.CMD = convertStringsToChars(Proxy.WINPWS);
-    else % MAC LNX
-        Proxy.CMD = convertStringsToChars(Proxy.LNXCMD);
+    % 下载清单中的 URL 到 fileOut，thread 为 axel 并发数。无返回值。
+    % websave 异常直接传递，外部命令生成的归档由 install_pkgs 统一检查。
+    % 沿用混合端口配置，下载后保留会话代理。关闭 Web 代理时不改已有环境变量。
+    web = settings().matlab.web;
+    if web.UseProxy.ActiveValue
+        address = sprintf('%s:%s', web.ProxyHost.ActiveValue, web.ProxyPort.ActiveValue);
+        setenv('http_proxy', ['http://' address]);
+        setenv('https_proxy', ['http://' address]);
+        setenv('all_proxy', ['socks5://' address]);
     end
 
     if check_command('axel')
-        txt = [Proxy.CMD, 'axel -a -v -n ', num2str(thread), ' ', urlin, ' -o ', fileOut];
-        % txt = ['axel -a -v -n 4 ', url, ' -o ', Edir, 't_tide_v1.5beta.zip'];
-        disp(txt);
-        system(txt);
+        txt = sprintf('axel -a -v -n %d "%s" -o "%s"', thread, urlin, fileOut);
     elseif check_command('wget')
-        txt = [Proxy.CMD, 'wget ', urlin, ' -O ', fileOut];
-        % txt = ['wget ', url, ' -O ', Edir, 't_tide_v1.5beta.zip'];
-        % wget --max-redirect=20 --wait=5 -O mexcdf.r4053.zip https://sourceforge.net/projects/mexcdf/files/mexcdf/mexcdf.r4053.zip/download
-        disp(txt);
-        system(txt);
+        txt = sprintf('wget "%s" -O "%s"', urlin, fileOut);
     elseif check_command('curl')
-        txt = [Proxy.CMD, 'curl -L ', urlin, ' -o ', fileOut];
-        % txt = ['curl ', url, ' -o ', Edir, 't_tide_v1.5beta.zip'];
-        disp(txt);
-        system(txt);
+        txt = sprintf('curl -L "%s" -o "%s"', urlin, fileOut);
     else
-        websave(fileOut, url);
-        % warning('wget and curl are not installed, t_tide will not be installed');
+        websave(fileOut, urlin);
+        return
     end
 
+    disp(txt);
+    system(txt);
 end
 
 function STATUS = unzip_file(fileIn, dirOut)

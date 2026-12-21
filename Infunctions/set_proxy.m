@@ -1,15 +1,17 @@
-function set_proxy(TF, varargin)
-    %       Set proxy for web
+function set_proxy(TF, options)
+    %       Save MATLAB Web proxy preferences for the current user.
     % =================================================================================================================
     % Parameters:
-    %       varargin:       optional parameters
-    %           TF:       whether to use proxy            || required: True  || type: bool   || example: true
+    %           TF:       whether to use proxy            || required: False || type: bool   || default: true
     %           host:     proxy host                      || required: False || type: text   || default: '127.0.0.1'
     %           port:     proxy port                      || required: False || type: text   || default: '7890'
     %
     % =================================================================================================================
     % Returns:
     %       None
+    % =================================================================================================================
+    % Throws:
+    %       Invalid host or port, or an error saving MATLAB Web settings.
     % =================================================================================================================
     % Updates:
     %       2024-02-09:     Created, by Christmas;
@@ -22,28 +24,17 @@ function set_proxy(TF, varargin)
     %       set_proxy(true, 'host', '127.0.0.1', 'port', '7890');
     % =================================================================================================================
 
-    arguments (Input)
-        TF = true
+    arguments
+        TF (1,1) logical = true
+        options.host (1,1) string {mustBeNonzeroLengthText} = "127.0.0.1"
+        options.port (1,1) string = "7890"
     end
 
-    arguments (Input, Repeating)
-        varargin
-    end
-
-    varargin = read_varargin(varargin, {'host'}, {'127.0.0.1'});
-    varargin = read_varargin(varargin, {'port'}, {'7890'});
-
+    web = settings().matlab.web;
     if TF
-        com.mathworks.mlwidgets.html.HTMLPrefs.setUseProxy(true) %#ok<*JAPIMATHWORKS>
-        com.mathworks.mlwidgets.html.HTMLPrefs.setProxyHost('127.0.0.1')
-        com.mathworks.mlwidgets.html.HTMLPrefs.setProxyPort('7890')
-    else
-        com.mathworks.mlwidgets.html.HTMLPrefs.setUseProxy(false)
-        return
+        validateattributes(str2double(options.port), {'numeric'}, {'integer', '>=', 1, '<=', 65535}, mfilename, 'port');
+        web.ProxyHost.PersonalValue = char(options.host);
+        web.ProxyPort.PersonalValue = char(options.port);
     end
-
-    %% the proxy authentication is required
-    % com.mathworks.mlwidgets.html.HTMLPrefs.setUseProxyAuthentication(false)
-    % com.mathworks.mlwidgets.html.HTMLPrefs.setProxyUsername('test')
-    % com.mathworks.mlwidgets.html.HTMLPrefs.setProxyPassword('test')
+    web.UseProxy.PersonalValue = TF;
 end

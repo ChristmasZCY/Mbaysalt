@@ -534,6 +534,7 @@ function test_clone(root)
     delete('fixture_cached.m');
     ST_Mbaysalt('add', 'cached.json');
     assert(isfile(fullfile('unpacked', 'fixture_cached.m')));
+    test_download_proxy(cached);
 
     missingCheck = cfg;
     missingCheck.packages.gitclone.matFVCOM = rmfield(pkg, 'CHECK');
@@ -580,6 +581,58 @@ function test_clone(root)
         error('test:ExpectedError', 'Invalid git.method accepted.');
     catch problem
         assert(strcmp(problem.identifier, 'Mbaysalt:InvalidGitMethod') && contains(problem.message, 'auto2'));
+    end
+end
+
+function test_download_proxy(cfg)
+    % 输入为独立安装清单，无返回值。下载进程或后续会话的代理与预期不符时断言失败。
+    vars = {'PATH', 'http_proxy', 'https_proxy', 'all_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'};
+    previous = cellfun(@getenv, vars, 'UniformOutput', false);
+    envCleanup = onCleanup(@() restore_env(vars, previous)); %#ok<NASGU>
+    web = settings().matlab.web;
+    settingsCleanup = {};
+    for name = ["UseProxy", "ProxyHost", "ProxyPort"]
+        item = web.(name);
+        if hasTemporaryValue(item)
+            old = item.TemporaryValue;
+            settingsCleanup{end+1} = onCleanup(@() setfield(item, 'TemporaryValue', old));
+        else
+            settingsCleanup{end+1} = onCleanup(@() clearTemporaryValue(item));
+        end
+    end
+
+    helper = fullfile(pwd, 'helpers', 'axel');
+    writelines(["#!/bin/sh"; ...
+        "printf '%s|%s|%s' ""$http_proxy"" ""$https_proxy"" ""$all_proxy"" > received.txt"; ...
+        "cp cached.zip ""$7"""], helper);
+    assert(fileattrib(helper, '+x', 'u'));
+    setenv('PATH', [fileparts(helper) pathsep previous{1}]);
+    for k = 2:numel(vars)
+        setenv(vars{k}, '');
+    end
+    cfg.packages.download.t_tide.CHECK = {'absent_proxy_fixture.m', 'file', '2'};
+    cfg.packages.download.t_tide.URL = 'https://fixture.invalid/fixture.zip';
+    cfg.packages.download.t_tide.LOCALFILE = 'downloaded.zip';
+    writelines(jsonencode(cfg), 'download.json');
+    web.ProxyHost.TemporaryValue = 'web.invalid';
+    web.ProxyPort.TemporaryValue = '9876';
+    expected = ["", "", ""];
+    for mode = ["direct", "terminal", "web", "web_disabled"]
+        web.UseProxy.TemporaryValue = mode == "web";
+        if mode == "terminal"
+            expected = ["http://plain.invalid:8001", "http://secure.invalid:8002", "socks5://terminal.invalid:8003"];
+            setenv('http_proxy', expected(1));
+            setenv('https_proxy', expected(2));
+            setenv('all_proxy', expected(3));
+        elseif mode == "web"
+            expected = ["http://web.invalid:9876", "http://web.invalid:9876", "socks5://web.invalid:9876"];
+        end
+        printed = evalc("ST_Mbaysalt('add', 'download.json')");
+        assert(~contains(printed, 'web.invalid'));
+        assert(string(fileread('received.txt')) == join(expected, '|'));
+        session = [string(getenv('http_proxy')), string(getenv('https_proxy')), string(getenv('all_proxy'))];
+        assert(isequal(session, expected));
+        delete('downloaded.zip', 'received.txt');
     end
 end
 
